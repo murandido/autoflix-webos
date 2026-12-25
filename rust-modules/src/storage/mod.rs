@@ -683,6 +683,10 @@ fn directory_names(directory: &File) -> io::Result<Vec<String>> {
         return Err(io::Error::last_os_error());
     }
     let dir = Directory(dir);
+    // `dup` shares the caller's directory offset, so an earlier listing leaves it at the end; and
+    // btrfs fixes the last visible entry when the descriptor is opened, hiding files made since.
+    // Rewinding resets both.
+    unsafe { libc::rewinddir(dir.0) };
     let mut names = Vec::new();
     loop {
         let entry = unsafe { libc::readdir(dir.0) };
@@ -1195,6 +1199,18 @@ mod tests {
             0o600
         );
         assert!(!format!("{record:?}").contains("secret-placeholder"));
+    }
+
+    #[test]
+    fn every_listing_of_one_descriptor_starts_from_the_top_and_sees_new_files() {
+        let d = Scratch::new();
+        let directory = File::open(&d.0).unwrap();
+        std::fs::write(d.0.join("first"), b"").unwrap();
+        assert!(directory_names(&directory).unwrap().contains(&"first".to_owned()));
+        std::fs::write(d.0.join("second"), b"").unwrap();
+        let names = directory_names(&directory).unwrap();
+        assert!(names.contains(&"first".to_owned()));
+        assert!(names.contains(&"second".to_owned()));
     }
 
     #[test]
