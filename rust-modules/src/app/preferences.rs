@@ -89,17 +89,5 @@ pub(super) fn execute(command: PreferenceCmd) {
                 crate::ui::idle::invalidate();
             });
         }
-        PreferenceCmd::Theme { index, reply } => {
-            let _ = crate::storage_worker::submit_retained(move || {
-                let _ = reply.send(crate::route::set_theme_index(index));
-                crate::ui::idle::invalidate();
-            });
-        }
-        PreferenceCmd::Accent { index, reply } => {
-            let _ = crate::storage_worker::submit_retained(move || {
-                let _ = reply.send(crate::route::set_accent_index(index));
-                crate::ui::idle::invalidate();
-            });
-        }
     }
 }

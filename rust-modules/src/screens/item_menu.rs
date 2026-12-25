@@ -161,7 +161,7 @@ impl Action {
 /// Baseline compact panel width; longer translated actions grow it at BODY size.
 const PANEL_MIN_W: f32 = 460.0;
 /// The pinned ~20px corner radius.
-const PANEL_RAD: f32 = 20.0;
+const PANEL_RAD: f32 = crate::ui::theme::CORNER;
 /// Air between the focused card's drawn edge and the panel — one `space` rung, like every other gap.
 const CARD_GAP: f32 = theme::space::MD;
 /// Keep-out from the screen edges, so a shelf near the bottom still gets a fully-visible panel.

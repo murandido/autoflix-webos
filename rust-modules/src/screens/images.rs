@@ -61,7 +61,7 @@ const PAD: f32 = theme::alert::PAD;
 /// The panel's width: the grid's own, so no tile is ever short of its column.
 const PANEL_W: f32 = PAD * 2.0 + COLS as f32 * TILE_W + (COLS as f32 - 1.0) * TILE_GAP;
 /// The pinned ~20px corner radius, the menu family's.
-const PANEL_RAD: f32 = 20.0;
+const PANEL_RAD: f32 = crate::ui::theme::CORNER;
 /// How far the panel rises into place, the one number the whole panel family shares.
 const RISE: f32 = crate::ui::popover::Popover::RISE;
 /// The status line's band, under the grid: one `LABEL` line of prose and its air.
@@ -558,7 +558,7 @@ impl<H: AppLike<Memory = crate::screens::registry::PageMemory> + MetadataLike> S
                 let plate = Rect::new(cell.x, cell.y, TILE_W, TILE_H);
                 let lit = focused == Some(self.images.len() as u32);
                 let ink = if lit { theme::CHROME_LIT } else { theme::TEXT_SECONDARY };
-                p.rect(plate, 12.0, theme::with_a(theme::SURFACE_PANEL, 0.9), theme::with_a(theme::SURFACE_PANEL, 0.9), 0.0);
+                p.rect(plate, theme::CORNER, theme::with_a(theme::SURFACE_PANEL, 0.9), theme::with_a(theme::SURFACE_PANEL, 0.9), 0.0);
                 if let Ok(cs) = std::ffi::CString::new(crate::i18n::msg::images_more().to_string()) {
                     Label::new(cs.as_ptr(), theme::size::BODY, ink)
                         .h(crate::ui::label::HAlign::Center)

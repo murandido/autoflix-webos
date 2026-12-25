@@ -49,7 +49,7 @@
   "browse.crew.director_writer": "Direção e roteiro",
   "browse.crew.writer": "Roteiro",
   "browse.detail.about": "Sobre",
-  "browse.detail.about_heading": "SOBRE",
+  "browse.detail.about_heading": "Sobre",
   "browse.detail.accessibility": "Acessibilidade",
   "browse.detail.also_available": "Também disponível",
   "browse.detail.audio": "Áudio",
@@ -104,7 +104,7 @@
     "many": "{count} temporadas",
     "other": "{count} temporadas"
   },
-  "browse.detail.seasons_heading": "TEMPORADAS",
+  "browse.detail.seasons_heading": "Temporadas",
   "browse.detail.starring": "Elenco",
   "browse.detail.tonemap_needs": "o mapeamento de tons exige",
   "browse.detail.studios": "Estúdios",
@@ -360,6 +360,10 @@
   "browse.genre.tv_movie": "Filme para TV",
   "browse.genre.war": "Guerra",
   "browse.genre.western": "Faroeste",
+  "browse.hero.episode": "Episódio",
+  "browse.hero.left": "Faltam",
+  "browse.hero.rating": "Classificação",
+  "browse.hero.year": "Ano",
   "browse.home.continue": "Continuar",
   "browse.home.continue_watching": "Continuar assistindo",
   "browse.home.empty": "Ainda não há nada neste servidor",
@@ -500,7 +504,7 @@
   },
   "browse.person.died": "Morte: {date}",
   "browse.person.empty": "Nada desta pessoa está nas suas bibliotecas",
-  "browse.person.eyebrow": "PESSOA",
+  "browse.person.eyebrow": "Pessoa",
   "browse.person.filmography": "Filmografia",
   "browse.person.films": {
     "one": "{count} filme",
@@ -539,8 +543,8 @@
     "other": "{count} pessoas"
   },
   "browse.search.placeholder": "Buscar no acervo",
-  "browse.search.recents": "BUSCAS RECENTES",
-  "browse.search.results": "RESULTADOS DA BUSCA",
+  "browse.search.recents": "Buscas recentes",
+  "browse.search.results": "Resultados da busca",
   "browse.search.summary": {
     "one": "{count} resultado para “{query}” em todas as bibliotecas",
     "many": "{count} resultados para “{query}” em todas as bibliotecas",

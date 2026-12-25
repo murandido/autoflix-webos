@@ -130,7 +130,7 @@ impl RowStyle {
         h: 360.0,
         gap: 32.0,
         margin_x: crate::ui::consts::MARGIN_ART_X,
-        radius: 14.0,
+        radius: theme::CORNER,
         focus_scale: theme::CARD_FOCUS_SCALE,
         k_scale: K_SCALE,
         k_scroll: K_SCROLL,
@@ -149,7 +149,7 @@ impl RowStyle {
         h: 225.0,
         gap: 36.0,
         margin_x: crate::ui::consts::MARGIN_ART_X,
-        radius: 14.0,
+        radius: theme::CORNER,
         focus_scale: theme::CARD_FOCUS_SCALE,
         k_scale: K_SCALE,
         k_scroll: K_SCROLL,
@@ -201,7 +201,7 @@ impl RowStyle {
         h: 285.0, // 2:3 portrait, the reference's cast-card aspect
         gap: 40.0, // w+gap = 230 = detail CAST_SLOT (per-member pitch)
         margin_x: MARGIN_X,
-        radius: 14.0, // rounded corners (HOME_POSTER's), not a circle
+        radius: theme::CORNER,
         focus_scale: theme::CARD_FOCUS_SCALE,
         k_scale: K_SCALE,
         k_scroll: K_SCROLL,
@@ -747,9 +747,11 @@ pub(crate) fn draw_tile(
     // composite pass; a near-neighbour mid-pop (s slightly >1) lifts smoothly toward the focused
     // shadow via `f`.
     let f = ((s - 1.0) / sty.ring_denom()).clamp(0.0, 1.0);
+    // The shelf is lit where the remote is: a cover at rest is drawn darker than the focused one.
+    let lit = p.rgb(theme::ART_REST + (1.0 - theme::ART_REST) * f);
     // `card` takes the RESTING rect and the scale, not the popped rect: whatever it sets from the
     // tile's size (a fan's live name) must not re-layout on every frame of a pop.
-    card(p, rect.scaled(1.0 / s), art, rad, true, s, f);
+    card(lit, rect.scaled(1.0 / s), art, rad, true, s, f);
     if let Some(frac) = resume {
         resume_bar(p, rect, frac, rad, sty.bar);
     }

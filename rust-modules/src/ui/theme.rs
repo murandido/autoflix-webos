@@ -8,7 +8,7 @@
 //! `tokens/colors.css`), so a palette decision is one edit here and one there.
 //!
 //! Two roles may resolve to the SAME primitive and still stay two roles — [`ACCENT`] and
-//! [`TEXT_PRIMARY`] are both `WARM_0`, [`TEXT_TERTIARY`] and [`RATING_MUTED`] both warm stops —
+//! [`TEXT_PRIMARY`] are both `PAPER_0`, [`TEXT_TERTIARY`] and [`RATING_MUTED`] both warm stops —
 //! because sharing a value is not sharing a job: retuning the focus fill must not restyle every
 //! title on the screen. They are values on one stop for that reason, not `pub use` aliases of each
 //! other.
@@ -34,38 +34,31 @@ const fn rgb8(r: u8, g: u8, b: u8) -> [f32; 4] {
     [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0]
 }
 
-// Warm — the mockup's ember palette: page ground, inks, gold accents and the ambient wash.
-// The DARK stops (900/950/1000) are the page grounds, and the owner's 2026-11-10 pass swapped their
-// brown for the Jellyfin logo palette: a near-black violet instead of the ember-brown, so the page
-// reads as Jellyfin rather than as a warm generic. The light stops stay warm (the text inks) — the
-// request was the BACKGROUND, not the reading colour.
-const WARM_0: [f32; 4] = rgb8(0xff, 0xfd, 0xf8);
-const WARM_100: [f32; 4] = rgb8(0xff, 0xce, 0xa3);
-const WARM_300: [f32; 4] = rgb8(0xe8, 0xcd, 0xb0);
-const WARM_500: [f32; 4] = rgb8(0xd8, 0xc6, 0xb4);
-const WARM_700: [f32; 4] = rgb8(0xd0, 0xc3, 0xb4);
-const WARM_900: [f32; 4] = rgb8(0x1c, 0x18, 0x29);
-const WARM_950: [f32; 4] = rgb8(0x16, 0x12, 0x21);
-const WARM_1000: [f32; 4] = rgb8(0x0e, 0x0b, 0x16);
-const WARM_ACCENT: [f32; 4] = rgb8(0xed, 0x3e, 0x35);
-const WARM_GOLD: [f32; 4] = rgb8(0xe8, 0xa0, 0x4c);
-const JELLYFIN_VIOLET: [f32; 4] = rgb8(0xaa, 0x5c, 0xc3);
-const JELLYFIN_BLUE: [f32; 4] = rgb8(0x00, 0xa4, 0xdc);
-// The LAVENDER stops: the focus plate and the marks around it (the owner's 2026-12-14 pass, the
-// "menú dinámico estilo Jellyfin TV" canvas). A lit control is a dark lavender plate with a soft
-// rim, never white and never the accent itself, so "where the remote is" and "what is selected or
-// primary" stop sharing one colour.
-const LAVENDER_300: [f32; 4] = rgb8(0xb9, 0xa6, 0xd6);
-const LAVENDER_400: [f32; 4] = rgb8(0x8f, 0x79, 0xb0);
-const LAVENDER_650: [f32; 4] = rgb8(0x43, 0x3a, 0x5c);
-const LAVENDER_700: [f32; 4] = rgb8(0x3a, 0x31, 0x50);
-/// The accent lifted for INK: Jellyfin violet at a lightness that clears ~6:1 on the ground.
-const VIOLET_300: [f32; 4] = rgb8(0xc4, 0x8b, 0xe0);
-/// The quiet plum of an avatar or a library card with no artwork: violet family, low chroma.
-const PLUM_800: [f32; 4] = rgb8(0x3a, 0x2f, 0x4f);
-// MIST: the cool lavender-greys that replace the warm sand inks on the violet-night ground.
-const MIST_300: [f32; 4] = rgb8(0xc6, 0xc0, 0xd6);
-const MIST_400: [f32; 4] = rgb8(0xb0, 0xaa, 0xc2);
+// Shelf and paper — the Autoflix identity (`desktop/DESIGN.md`): near-black shop walls, off-white
+// paper for text, and one brand colour, the amber of the printed label.
+const PAPER_0: [f32; 4] = rgb8(0xf4, 0xf4, 0xf2);
+const PAPER_100: [f32; 4] = rgb8(0xe2, 0xe2, 0xdf);
+const PAPER_300: [f32; 4] = rgb8(0xc2, 0xc2, 0xbf);
+const PAPER_400: [f32; 4] = rgb8(0xa3, 0xa3, 0xa0);
+const SHELF_700: [f32; 4] = rgb8(0x3a, 0x3a, 0x3d);
+const SHELF_800: [f32; 4] = rgb8(0x26, 0x26, 0x28);
+const SHELF_850: [f32; 4] = rgb8(0x1c, 0x1c, 0x1e);
+const SHELF_900: [f32; 4] = rgb8(0x16, 0x16, 0x17);
+const SHELF_950: [f32; 4] = rgb8(0x0f, 0x0f, 0x10);
+const SHELF_1000: [f32; 4] = rgb8(0x0a, 0x0a, 0x0b);
+/// The printed label. The only brand colour, always a flat fill.
+const LABEL_AMBER: [f32; 4] = rgb8(0xff, 0xb0, 0x00);
+/// Ink printed on the label.
+const LABEL_INK: [f32; 4] = rgb8(0x11, 0x11, 0x11);
+
+// Tape — the strips genres are written on. Colour outside the brand's amber lives only here.
+const TAPE_BLUE: [f32; 4] = rgb8(0x6f, 0xb1, 0xdc);
+const TAPE_PINK: [f32; 4] = rgb8(0xe7, 0x9b, 0xbd);
+const TAPE_GREEN: [f32; 4] = rgb8(0x74, 0xbf, 0x8e);
+const TAPE_VIOLET: [f32; 4] = rgb8(0xae, 0x9b, 0xe0);
+const TAPE_RED: [f32; 4] = rgb8(0xe2, 0x73, 0x5f);
+/// …and the tape of every genre without a colour of its own.
+pub const TAPE_BONE: [f32; 4] = rgb8(0xd9, 0xd6, 0xc8);
 
 // Cool — blue-leaning: everything that is text, and artwork that has not loaded.
 const COOL_0: [f32; 4] = rgb8(0xf7, 0xfa, 0xfc);
@@ -101,15 +94,6 @@ const CAPTION_55: [f32; 4] = rgb8(0x8c, 0x8c, 0x8c);
 const CAPTION_40: [f32; 4] = rgb8(0x66, 0x66, 0x66);
 const CAPTION_28: [f32; 4] = rgb8(0x47, 0x47, 0x47);
 
-// Warm atmosphere — four dark, low-frequency stops for the artwork-less page ground. The range
-// used to run ember to wine; the owner's 2026-11-10 pass moved it to the Jellyfin logo palette, a
-// violet-to-blue sweep over the same near-black base. These are page grounds, never control fills
-// or state colours.
-const ATMOS_BLUE_KEY: [f32; 4] = rgb8(0x6a, 0x3f, 0xa0);
-const ATMOS_BLUE_INDIGO: [f32; 4] = rgb8(0x3f, 0x4a, 0x9a);
-const ATMOS_BLUE_DEEP: [f32; 4] = rgb8(0x22, 0x1a, 0x38);
-const ATMOS_BLUE_TEAL: [f32; 4] = rgb8(0x2a, 0x5a, 0x8a);
-
 // Semantic — amber / red / green: state and verdict, never decoration.
 const AMBER_300: [f32; 4] = rgb8(0xfa, 0xb8, 0x2e);
 const AMBER_400: [f32; 4] = rgb8(0xf0, 0xb4, 0x29);
@@ -127,29 +111,23 @@ const GREEN_500: [f32; 4] = rgb8(0x2f, 0xae, 0x5b);
 
 // ── Text ────────────────────────────────────────────────────────────────────
 /// Primary reading text / high-emphasis title. Collapses the 3-4 near-whites.
-/// The hero's kicker ink: the accent lifted to an ink ([`ACCENT_TEXT`]'s stop). Jellyfin blue
-/// used to sit here as a second accent; the 2026-12-14 pass keeps ONE accent family on screen.
-pub const KICKER_INK: [f32; 4] = VIOLET_300;
-/// The Settings surface's own ground, supplied by the owner (`#53395D`).
-pub const SETTINGS_GROUND: [f32; 4] = rgb8(0x53, 0x39, 0x5d);
-pub const TEXT_PRIMARY: [f32; 4] = WARM_0;
+/// A kicker's ink: the label amber.
+pub const KICKER_INK: [f32; 4] = LABEL_AMBER;
+/// The Settings surface's own ground.
+pub const SETTINGS_GROUND: [f32; 4] = SHELF_850;
+pub const TEXT_PRIMARY: [f32; 4] = PAPER_0;
 /// Section headings ("Related", "Cast & Crew", About headings) — a touch below primary.
-pub const TEXT_HEADING: [f32; 4] = WARM_0;
-/// Secondary text: metadata lines, idle row titles. A cool lavender-grey (MIST) rather than the
-/// warm sand it was: sand on the violet-night ground read as a second, unrelated palette.
-pub const TEXT_SECONDARY: [f32; 4] = MIST_300;
+pub const TEXT_HEADING: [f32; 4] = PAPER_0;
+/// Secondary text: metadata lines, idle row titles.
+pub const TEXT_SECONDARY: [f32; 4] = PAPER_300;
 /// **Reading copy** — a multi-line paragraph someone actually reads through, one step brighter than
 /// the label grey above it (`#cdd3dd`, `Details Screen.dc.html`). Its one job today is the detail
 /// hero's synopsis, which is the longest run of text on the page and sits over the backdrop scrim;
 /// at [`TEXT_SECONDARY`] it read as fine print rather than as the blurb. A one-line metadata VALUE
 /// stays secondary — the distinction is paragraph-vs-label, not importance.
-/// **Reading copy, on the Jellyfin palette** (the owner's 2026-11-10 pass: "el texto del resumen
-/// debería ser misma gama cromática que el logo de jellyfin"). A pale violet that belongs to the
-/// page's own family rather than the warm ink it used to be, and still far enough from the ground
-/// to clear the 3:1 the synopsis is graded at over bright artwork.
-pub const TEXT_READING: [f32; 4] = rgb8(0xd8, 0xd4, 0xf0);
+pub const TEXT_READING: [f32; 4] = PAPER_100;
 /// Tertiary text: runtime, kickers, inactive tabs, About labels, dim/empty states.
-pub const TEXT_TERTIARY: [f32; 4] = MIST_400;
+pub const TEXT_TERTIARY: [f32; 4] = PAPER_400;
 /// The `·` between fine-print facts, and **only** that — a step below the words it separates.
 /// Both mocks set every separator dot `opacity:.45` against the run around it, and the reason is
 /// worth keeping: a dot at the full ink of its neighbours joins the list instead of punctuating
@@ -321,30 +299,41 @@ pub mod logo {
 }
 
 // ── Accent / control ─────────────────────────────────────────────────────────
-/// **The focus fill — and the only fill a control can light up with.** The mockup's warm sand
-/// `#ffcea3`: a control lights up for exactly one reason, the remote is on it. Nothing is filled by
-/// rank, so there is no always-filled primary CTA: the hero Play pill sits idle like everything
-/// else until focus reaches it.
-/// The ONE hover/focus tone of the chromeless chrome (the owner's 2026-11-10 pass: "el tono del
-/// hover y del botón back los unificamos a #7373CB"). It is the Jellyfin violet, a step lighter than
-/// the page ground so a lit control separates from it without going white.
-pub const CHROME_LIT: [f32; 4] = JELLYFIN_VIOLET;
-pub const ACCENT: [f32; 4] = JELLYFIN_VIOLET;
-/// **The focus plate** — what every control, row, tab and crumb lights with when the remote is on
-/// it (2026-12-14). A dark lavender, deliberately NOT white and NOT [`ACCENT`]: the accent now
-/// means "selected" or "primary", and white shouted from the couch. Its ink is
-/// [`TEXT_PRIMARY`] (`widgets::ink_on_plate` picks it by contrast).
-pub const FOCUS_PLATE: [f32; 4] = LAVENDER_700;
-/// The focus plate's lit top stop — a step lighter, so a focused face keeps its two-stop volume.
-pub const FOCUS_PLATE_TOP: [f32; 4] = LAVENDER_650;
-/// The focus plate's rim: what separates it from a dark ground at TV distance.
-pub const FOCUS_RIM: [f32; 4] = LAVENDER_400;
+/// **The label amber**, the one brand colour: what a lit control is filled with and what marks a
+/// chosen option.
+pub const CHROME_LIT: [f32; 4] = LABEL_AMBER;
+pub const ACCENT: [f32; 4] = LABEL_AMBER;
+/// **The focus plate** — what every control, row, tab and crumb is filled with when the remote is
+/// on it. Its ink is [`FOCUS_INK`].
+pub const FOCUS_PLATE: [f32; 4] = LABEL_AMBER;
+/// The plate's top stop: the same colour, because a label is printed flat.
+pub const FOCUS_PLATE_TOP: [f32; 4] = LABEL_AMBER;
+/// The plate's edge: its own colour, so the fill is the whole mark.
+pub const FOCUS_RIM: [f32; 4] = LABEL_AMBER;
+/// The ink of anything standing on [`FOCUS_PLATE`]: label ink on the printed label.
+pub const FOCUS_INK: [f32; 4] = LABEL_INK;
+/// The strips of tape genres are written on, by the server's own name for the genre.
+pub const GENRE_TAPES: [(&str, [f32; 4]); 6] = [
+    ("Animation", TAPE_BLUE),
+    ("Comedy", TAPE_PINK),
+    ("Science Fiction", TAPE_GREEN),
+    ("Fantasy", TAPE_VIOLET),
+    ("Horror", TAPE_RED),
+    ("Action", TAPE_BONE),
+];
+/// The plate behind an initial or a profile glyph. Never the focus fill: an avatar is not lit.
+pub const AVATAR_PLATE: [f32; 4] = SHELF_700;
+/// **The one corner of the app**, 4px on every card, button, row, panel and tag. A cut label has
+/// square ends, so nothing is a capsule or a disc (`desktop/DESIGN.md`, "Formas").
+pub const CORNER: f32 = 4.0;
+/// How bright artwork that is not in focus is drawn. The focused cover is the one at full light.
+pub const ART_REST: f32 = 0.8;
 /// The focus rim's stroke width.
 pub const FOCUS_RIM_W: f32 = 2.0;
 /// **The ring a focused CARD (poster, tile, cast headshot) wears** — the mockup's `.fc` rule:
 /// `outline: 4px solid var(--acc); outline-offset: 4px`, with the install's own accent as that
 /// variable. The owner's call of 2026-12-14: where the mockup states a focus treatment, the
-/// mockup wins over the lavender plate (which stays for table rows, the rail and the bar).
+/// mockup wins over the amber plate (which stays for table rows, the rail and the bar).
 pub const CARD_FOCUS_W: f32 = 4.0;
 pub const CARD_FOCUS_OFFSET: f32 = 4.0;
 /// The mockup's `.fc` pop: `transform: scale(1.03)`.
@@ -369,43 +358,38 @@ pub const PLAYER_DISC_FOCUS_RING: [f32; 4] = with_a(WHITE, 0.60);
 pub const MENU_PANEL_RIM: [f32; 4] = with_a(WHITE, 0.12);
 /// The mockup's `.opt` (a row of the player's track/options menu): a white 12% wash, no outline.
 pub const MENU_ROW_FOCUS_FILL: [f32; 4] = with_a(WHITE, 0.12);
-/// The white a focused keyed control wears (its rim, a `.btn` face), and the geometry of the
-/// lavender focus ring Settings rounds to each face (`widgets::focus_ring`). Settings rows and
-/// the rail no longer draw the mockup's `.h` white outline: owner, 2026-12-16, the white box was
-/// "horrible" and the lavender focus plate replaced it.
+/// The white cursor ring of a choice whose chosen option is already amber
+/// (`widgets::focus_ring`), and its geometry.
 pub const CONTROL_FOCUS_OUTLINE: [f32; 4] = WHITE;
 pub const CONTROL_FOCUS_W: f32 = 3.0;
 pub const CONTROL_FOCUS_OFFSET: f32 = 2.0;
-/// The ring a focused rounded Settings control wears (`widgets::focus_ring`): the lavender ring
-/// of the 2026-12-14 pass. Cards over artwork use the accent instead ([`card_focus_ring`]).
-pub const CARD_FOCUS_RING: [f32; 4] = LAVENDER_300;
 /// **The accent as INK** — selected tab words, active-filter values, `ACTIVO` tags, kickers.
 /// [`ACCENT`] itself is a FILL colour and measures ~4.4:1 as text; this stop clears ~6:1.
-pub const ACCENT_TEXT: [f32; 4] = VIOLET_300;
+pub const ACCENT_TEXT: [f32; 4] = LABEL_AMBER;
 /// The selected tab's mark: a short accent bar under its word, never a filled pill, so selection
 /// and focus can sit on the same tab and both still read.
 pub const SELECTION_UNDERLINE_H: f32 = 3.0;
 /// **The accent colour, as the install picks it in Ajustes.** Six discs in the reference; index 0
-/// is Jellyfin's violet, which is what every build before the picker shipped drew, so an install
+/// is the label amber, which is what every build before the picker shipped drew, so an install
 /// that never opened the page keeps the exact colour it had.
 pub const ACCENTS: [[f32; 4]; 6] = [
-    JELLYFIN_VIOLET,
-    JELLYFIN_BLUE,
+    LABEL_AMBER,
+    rgb8(0x00, 0xa4, 0xdc),
     rgb8(0xc6, 0xf4, 0x32), // lima
     rgb8(0xff, 0x2d, 0x7a), // rosa
-    rgb8(0xf5, 0xb8, 0x00), // ámbar
+    rgb8(0xaa, 0x5c, 0xc3), // roxo
     rgb8(0xef, 0x44, 0x44), // rojo
 ];
 /// The install's accent index, restored at boot from the session file. Read through [`accent`];
 /// the tables above stay `const` so every compile-time user is untouched, and a build that never
-/// calls the setter answers index 0 — today's violet.
+/// calls the setter answers index 0 — the label amber.
 static ACCENT_INDEX: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 /// Which accent this install picked — the index into [`ACCENTS`].
 pub(crate) fn accent_index() -> u8 {
     ACCENT_INDEX.load(std::sync::atomic::Ordering::Relaxed)
 }
-/// Restore the install's pick. Out-of-range is clamped to violet rather than panicking.
+/// Restore the install's pick. Out-of-range is clamped to amber rather than panicking.
 pub(crate) fn set_accent_index(index: u8) {
     ACCENT_INDEX.store(index % ACCENTS.len() as u8, std::sync::atomic::Ordering::Relaxed);
 }
@@ -475,21 +459,7 @@ pub fn panel_bot() -> [f32; 4] {
     }
 }
 
-/// The theme cards' four swatch stops (`top`, `bot`): the mockup's own previews — Jellyfin's
-/// #181818, pure black #0a0a0a, the accent-tinted panel and the ambient warm-to-cool gradient.
-pub fn theme_swatch(k: usize) -> ([f32; 4], [f32; 4]) {
-    match k {
-        1 => (rgb8(0x0a, 0x0a, 0x0a), rgb8(0x0a, 0x0a, 0x0a)),
-        2 => {
-            let c = themed_tint(0.16);
-            (c, c)
-        }
-        3 => (rgb8(0x3a, 0x24, 0x14), rgb8(0x0d, 0x22, 0x38)),
-        _ => (rgb8(0x18, 0x18, 0x18), rgb8(0x18, 0x18, 0x18)),
-    }
-}
-
-/// **The accent as INK** for the install's chosen accent: the design's violet ink at the default,
+/// **The accent as INK** for the install's chosen accent: the label amber at the default,
 /// and a lifted tone of the accent otherwise (so a coloured word still clears its ground).
 pub fn accent_text() -> [f32; 4] {
     if accent_index() == 0 {
@@ -527,9 +497,9 @@ pub const THEME_GROUNDS: [[f32; 4]; 4] = [
 /// its server cards and its settings cards both light with. White rather than a hue: the comp keeps
 /// its violet and its blue for MARKS (the avatar's gradient, the `ACTIVO` tag) and lights every
 /// surface it can focus the same way.
-pub const ROW_FOCUS_FILL: [f32; 4] = MENU_ROW_FOCUS_FILL;
+pub const ROW_FOCUS_FILL: [f32; 4] = FOCUS_PLATE;
 /// White ink/glyphs drawn over [`ACCENT`] (the mockup's default ink for dark accents).
-pub const ACCENT_INK: [f32; 4] = WHITE;
+pub const ACCENT_INK: [f32; 4] = LABEL_INK;
 /// **The ink for a LIGHT control plate.** `CONTROL_FOCUS_FACE_L` is 0.972 — the ambient palettes'
 /// focused face is nearly white — so a near-white ink on it is invisible: the failure read-out's
 /// *Cambiar calidad* pill was white on white on the simulator. This is the other end of the pair
@@ -562,7 +532,7 @@ pub const CONTROL_SPENT_FOCUS_W: f32 = 0.76;
 /// focus state changing. Deliberately close enough to `ACCENT` that [`ACCENT_INK`] stays legible on
 /// BOTH sides — the first version flipped the ink at the sweep line and cut the label in half
 /// mid-word.
-pub const CONTROL_SPENT_FILL: [f32; 4] = mix(WARM_100, WARM_1000, 1.0 - CONTROL_SPENT_FOCUS_W);
+pub const CONTROL_SPENT_FILL: [f32; 4] = mix(LABEL_AMBER, SHELF_1000, 1.0 - CONTROL_SPENT_FOCUS_W);
 
 /// The Search query field's **editing** ink — the bright endpoint of the `hot` cross-fade in
 /// `search::field::draw` (idle end: `TEXT_SECONDARY`) while the television's keyboard is up. Its own
@@ -582,7 +552,7 @@ pub const FIELD_EDITING_INK: [f32; 4] = TEXT_PRIMARY;
 /// The cool-tinted selected-row fill while a table field accepts text. Reuses [`COOL_150`]
 /// rather than the default near-white [`ACCENT`], so editing is visibly distinct without a stroke or
 /// a new palette stop; the existing near-black accent ink remains legible over it.
-pub const TABLE_FIELD_EDITING_FILL: [f32; 4] = WARM_0;
+pub const TABLE_FIELD_EDITING_FILL: [f32; 4] = PAPER_0;
 
 /// The Search query field's **focused-but-not-editing** ink — the `hot` cross-fade's bright
 /// endpoint for the one state that has no caret, no keyboard and (since 2026-09-04) no plate to
@@ -602,7 +572,7 @@ pub const CONTROL_IDLE_FILL: [f32; 4] = with_a(NEUTRAL_600, 0.92);
 /// mockup is white at an alpha, which is why most of these are `with_a(WHITE, …)`.
 pub const CHROME_INK: [f32; 4] = rgb8(0xff, 0xff, 0xff);
 /// The comp's `--accent`, the avatar gradient's warm end and the app's own red.
-pub const CHROME_ACCENT: [f32; 4] = rgb8(0xaa, 0x5c, 0xc3);
+pub const CHROME_ACCENT: [f32; 4] = LABEL_AMBER;
 /// `#mainnav button.is-focused { background: var(--accent) }` — the bar's focused tab, which is this
 /// violet and not the app's warm `ACCENT` (#ffcea3). Its ink is white (`color:#fff`).
 pub const TAB_FOCUS_FILL: [f32; 4] = FOCUS_PLATE;
@@ -616,7 +586,7 @@ pub const CHROME_TRACK_RIM: [f32; 4] = [1.0, 1.0, 1.0, 0.07];
 /// `.iconbtn` stands on the bar with no plate of its own.
 pub const CHROME_GEAR_RIM: [f32; 4] = [1.0, 1.0, 1.0, 0.0];
 /// `#topbar { background: rgba(16,16,16,.82) }`.
-pub const CHROME_GROUND: [f32; 4] = rgb8(0x10, 0x10, 0x10);
+pub const CHROME_GROUND: [f32; 4] = SHELF_950;
 /// `.sm-panel` — the server dialog's OPAQUE card (`#1b1b1e`), its 14% white hairline, the row's
 /// fills and rims, the active server's `--ok` dot and the `ACTIVO` tag.
 pub const CHROME_PANEL: [f32; 4] = rgb8(0x1b, 0x1b, 0x1e);
@@ -632,8 +602,8 @@ pub const CHROME_GOLD: [f32; 4] = ACCENT_TEXT;
 pub const CHROME_GROUND_A: f32 = 0.82;
 /// `#avatar`: `linear-gradient(135deg,#aa5cc3,#00a4dc)`, no rim, ink `#ffffff` at
 /// `font-weight:800; font-size:19px`.
-pub const CHROME_AVATAR_TOP: [f32; 4] = PLUM_800;
-pub const CHROME_AVATAR_BOT: [f32; 4] = PLUM_800;
+pub const CHROME_AVATAR_TOP: [f32; 4] = SHELF_700;
+pub const CHROME_AVATAR_BOT: [f32; 4] = SHELF_700;
 pub const CHROME_AVATAR_RIM: [f32; 4] = [1.0, 1.0, 1.0, 0.0];
 // ---- "Mis medios": the library destination cards -----------------------------------------------
 //
@@ -642,14 +612,14 @@ pub const CHROME_AVATAR_RIM: [f32; 4] = [1.0, 1.0, 1.0, 0.0];
 // destinations apart on a page whose pictures belong to the shelves below. Tops and bottoms are
 // roles of their own rather than one colour at two opacities: these are stops of a diagonal wash,
 // not a tint.
-pub const LIBRARY_MOVIE_TOP: [f32; 4] = rgb8(0x2a, 0x16, 0x40);
-pub const LIBRARY_MOVIE_BOT: [f32; 4] = rgb8(0x7a, 0x4f, 0xb0);
+pub const LIBRARY_MOVIE_TOP: [f32; 4] = SHELF_800;
+pub const LIBRARY_MOVIE_BOT: [f32; 4] = SHELF_800;
 // 2026-12-14: one hue family for every kind (no teal, no orange), told apart by a hue step
 // inside the violet range rather than by competing accents.
-pub const LIBRARY_SHOW_TOP: [f32; 4] = rgb8(0x1c, 0x18, 0x38);
-pub const LIBRARY_SHOW_BOT: [f32; 4] = rgb8(0x4f, 0x47, 0x8f);
-pub const LIBRARY_VIDEO_TOP: [f32; 4] = rgb8(0x2e, 0x16, 0x30);
-pub const LIBRARY_VIDEO_BOT: [f32; 4] = rgb8(0x86, 0x4c, 0x96);
+pub const LIBRARY_SHOW_TOP: [f32; 4] = SHELF_800;
+pub const LIBRARY_SHOW_BOT: [f32; 4] = SHELF_800;
+pub const LIBRARY_VIDEO_TOP: [f32; 4] = SHELF_800;
+pub const LIBRARY_VIDEO_BOT: [f32; 4] = SHELF_800;
 /// The card's centred label — `text-shadow` in the reference, so it is white at full strength and
 /// the shadow is what `p.rrect`'s gradient already provides behind it.
 pub const LIBRARY_LABEL: [f32; 4] = rgb8(0xff, 0xff, 0xff);
@@ -659,8 +629,8 @@ pub const CHROME_AVATAR_RIM_W: f32 = 0.0;
 pub const CHROME_AVATAR_INK: [f32; 4] = WHITE;
 pub const CHROME_AVATAR_SZ: std::os::raw::c_int = 19;
 /// The mockup's initial-avatar fallback: its red-to-plum gradient and cream ink.
-pub const PROFILE_FALLBACK_TOP: [f32; 4] = rgb8(0xed, 0x3e, 0x35);
-pub const PROFILE_FALLBACK_BOT: [f32; 4] = rgb8(0x8a, 0x2f, 0x5c);
+pub const PROFILE_FALLBACK_TOP: [f32; 4] = SHELF_700;
+pub const PROFILE_FALLBACK_BOT: [f32; 4] = SHELF_700;
 pub const PROFILE_FALLBACK_INK: [f32; 4] = WHITE;
 /// White glyph/label over an idle control. Both grounds ink it the same: the design system states
 /// one `--control-idle-ink`, and the UNKEYED face below is a white film over a black ramp, which is
@@ -698,7 +668,7 @@ pub const CONTROL_IDLE_FILL_UNKEYED: [f32; 4] = with_a(WHITE, 0.10);
 /// whose pointer hover does not park focus, since the discs are `Hover::Ignore`): the pointer is ON
 /// the disc but the D-pad focus is elsewhere, so the control must read as reachable without
 /// stealing the focus fill. The state is the brighter film plus the focused pure-white rim
-/// ([`CONTROL_RIM_FOCUS_UNKEYED`]), never the violet plate focus paints - a pointer's nearness and
+/// ([`CONTROL_RIM_FOCUS_UNKEYED`]), never the amber plate focus paints - a pointer's nearness and
 /// the remote's focus are two different claims, and each gets its own face.
 pub const CONTROL_POINTED_FILL_UNKEYED: [f32; 4] = with_a(WHITE, 0.22);
 /// The idle film's edge on the unkeyed ground. The keyed card constant ([`CARD_SHEEN`], .22 at
@@ -752,7 +722,7 @@ pub const CONTROL_CAST_FOCUS: [(f32, f32, f32); 2] = [(5.0, 32.0, 0.34), (1.0, 6
 // ── Surfaces / backgrounds ───────────────────────────────────────────────────
 /// Flat shelf/app base — the mockup's ember-black **#130B07 (19,11,7)**. It is deliberately
 /// near-black, so artwork carries the light and the warm ambient wash colours the page around it.
-pub const SURFACE_APP: [f32; 4] = rgb8(0x10, 0x10, 0x10);
+pub const SURFACE_APP: [f32; 4] = SHELF_950;
 /// Opaque sheet drawn over the hardware video plane when a detail page scrolls the hero away.
 /// Same stop as [`SURFACE_APP`] so the rising page and the cover are one surface. Different role:
 /// this hides the plane. It is not atmosphere, so [`scrim`] is the wrong token.
@@ -765,12 +735,12 @@ pub const PLANE_COVER: [f32; 4] = SURFACE_APP;
 /// presented a frame (`gfx::frame_clear_through`).
 pub const CLEAR_RGB: (f32, f32, f32) = (SURFACE_APP[0], SURFACE_APP[1], SURFACE_APP[2]);
 /// Opaque menu panel / fade mask / badge knockout interior.
-pub const SURFACE_PANEL: [f32; 4] = WARM_900;
+pub const SURFACE_PANEL: [f32; 4] = SHELF_850;
 /// Near-opaque sheet/card gradient — top stop. [`SURFACE_PANEL`]'s own stop at .985, so the sheet
 /// and its opaque twin are one material rather than two greys a hair apart.
-pub const PANEL_TOP: [f32; 4] = with_a(WARM_900, 0.985);
+pub const PANEL_TOP: [f32; 4] = with_a(SHELF_850, 0.985);
 /// Near-opaque sheet gradient — bottom stop (kept distinct; the gradient is deliberate).
-pub const PANEL_BOT: [f32; 4] = with_a(WARM_950, 0.985);
+pub const PANEL_BOT: [f32; 4] = with_a(SHELF_900, 0.985);
 /// **The material scale, named rather than numbered — SwiftUI's `Material` is the vocabulary.**
 ///
 /// Every glass surface in this app used to be described by two unrelated numbers written at its own
@@ -956,13 +926,13 @@ pub const PANEL_FROST_BOT: [f32; 4] = with_a(NEUTRAL_750, 0.72);
 /// bright on purpose.
 pub const SURFACE_QR_PLATE: [f32; 4] = COOL_0;
 /// Poster/thumb skeleton flat placeholder.
-pub const CARD_PLACEHOLDER: [f32; 4] = WARM_950;
+pub const CARD_PLACEHOLDER: [f32; 4] = SHELF_900;
 /// Loading-skeleton gradient — top. The same `COOL_850` stop as [`CARD_PLACEHOLDER`]: a card whose
 /// artwork is on the way and one with none to load are the same object at rest. Both lean BLUE,
 /// away from the neutral panel greys, so a missing poster never reads as a panel.
-pub const SKELETON_TOP: [f32; 4] = WARM_950;
+pub const SKELETON_TOP: [f32; 4] = SHELF_900;
 /// Loading-skeleton gradient — bottom.
-pub const SKELETON_BOT: [f32; 4] = WARM_1000;
+pub const SKELETON_BOT: [f32; 4] = SHELF_1000;
 
 // ── Scrims (near-black; alpha supplied per call) ─────────────────────────────
 /// Hero/scroll scrim ink; use via [`scrim`].
@@ -1138,19 +1108,19 @@ pub const RAIL_FILL: [f32; 4] = with_a(WHITE, 0.95);
 /// The blue ambient envelope for a page with no artwork to key from. The four stops create a
 /// soft directional wash at the same low cost as an UltraBlur gradient, without a blur pass.
 pub const WASH_BLUE_CORNERS: [[f32; 4]; 4] =
-    [ATMOS_BLUE_KEY, ATMOS_BLUE_INDIGO, ATMOS_BLUE_DEEP, ATMOS_BLUE_TEAL];
+    [SHELF_850, SHELF_900, SHELF_950, SHELF_900];
 /// Strength of that envelope at the four corners: top left, top right, bottom right, bottom left.
 pub const AMBIENT_BLUE_W: [f32; 4] = [0.55, 0.45, 0.30, 0.40];
 /// How much of the blue envelope an artwork-keyed wash carries. The source still supplies most
 /// of the colour, so a poster's identity survives the shared atmosphere.
-pub const AMBIENT_BLUE_MIX: f32 = 0.45;
+pub const AMBIENT_BLUE_MIX: f32 = 0.25;
 /// Frozen ambient envelope for a route that intentionally appears before Home has fetched any
 /// artwork (Shared Sources). It is a DESIGN-SYSTEM fallback, not a screen colour: the blue stops
 /// create low-frequency wallpaper light without pretending there is a poster behind a pre-Home
 /// screen. Once real artwork exists, [`crate::ui::route_screen::RouteGround`] uses that instead.
 pub const ROUTE_GROUND_FALLBACK: [[f32; 4]; 4] = WASH_BLUE_CORNERS;
 /// Warm amber Continue-Watching progress fill (Home only, no player equivalent). `#fab82e`.
-pub const RESUME_FILL: [f32; 4] = with_a(AMBER_300, 0.95);
+pub const RESUME_FILL: [f32; 4] = LABEL_AMBER;
 /// Unfilled track behind the Continue-Watching resume bar — the full-bleed card-bottom rail. A
 /// hair lighter than the player scrubber's so the amber reads against a bright poster.
 pub const RESUME_TRACK: [f32; 4] = with_a(WHITE, 0.22);
@@ -1161,7 +1131,7 @@ pub const RESUME_TRACK: [f32; 4] = with_a(WHITE, 0.22);
 /// **No consumer today** — its one user was the amber watched DISC, which the 2026-08-13 evening
 /// sync replaced with a bare tick over a veil ([`TILE_MARK_INK`]). Kept because the design system
 /// still carries the role, and because the next amber surface needs exactly this ink.
-pub const INK_ON_RESUME: [f32; 4] = WARM_1000;
+pub const INK_ON_RESUME: [f32; 4] = LABEL_INK;
 
 // ── A list row's trailing VALUE read-out ─────────────────────────────────────
 /// The word at a row's trailing edge that says what it is SET to (`On`/`Off`, "English"), over the
@@ -1186,7 +1156,7 @@ pub const ROW_VALUE_INK_DIM: [f32; 4] = with_a(TEXT_TERTIARY, 0.45);
 /// artwork stays visible and only the veil below touches it. (The mark was an amber disc with a
 /// knocked-out check for one day, 2026-08-13; the amber is now the resume bar's alone, so the two
 /// states cannot be mistaken for each other at a glance across a shelf.)
-pub const TILE_MARK_INK: [f32; 4] = WARM_0;
+pub const TILE_MARK_INK: [f32; 4] = PAPER_0;
 /// The **veil**: a corner falloff under the tick, and the only thing that touches the picture. A
 /// white tick has no contrast of its own over a light frame — a snowfield, a white title card, the
 /// office's white backdrop — so this guarantees it reads without putting a plate on the artwork.
@@ -1247,7 +1217,7 @@ pub const DIAG_NETWORK_MEAN: [f32; 4] = AMBER_300;
 /// camera's chroma subsampling, which is the output format of this surface.
 pub const DIAG_SWEEP_CURSOR: [f32; 4] = COOL_0;
 /// Section divider hairline.
-pub const HAIRLINE: [f32; 4] = with_a(WARM_100, 0.12);
+pub const HAIRLINE: [f32; 4] = with_a(PAPER_0, 0.12);
 
 /// The settings grid's card plate (issue #415): a step ABOVE the panel rather than a colour, so a
 /// row reads as its own object over the page. Every other table keeps drawing rows on the panel.
@@ -1565,7 +1535,7 @@ pub const RATING_LEAF: [f32; 4] = GREEN_500;
 /// [`TEXT_TERTIARY`] resolves to, because the negation is literally "this has the weight of a
 /// caption now". Its own role ON that stop rather than an alias OF the text token: a verdict mark
 /// and a runtime label are two jobs, and retuning one must not restyle the other.
-pub const RATING_MUTED: [f32; 4] = WARM_700;
+pub const RATING_MUTED: [f32; 4] = PAPER_400;
 /// **The ink of a mark that NAMES ITS SOURCE and judges nothing** — the tomato beside Rotten
 /// Tomatoes' critics' percentage and the popcorn beside its audience percentage, on the MDBList
 /// plugin's named-source row (#370).
@@ -1575,13 +1545,13 @@ pub const RATING_MUTED: [f32; 4] = WARM_700;
 /// glyph sits at the weight of the caption it belongs to. Its own role rather than an alias of
 /// [`TEXT_SECONDARY`] for the same reason [`RATING_MUTED`] has one: a mark and a runtime label are
 /// two jobs, and retuning one must not restyle the other.
-pub const RATING_SOURCE: [f32; 4] = WARM_500;
+pub const RATING_SOURCE: [f32; 4] = PAPER_300;
 
 // ── Card-glow geometry (the glow *color* is shader-baked in gfx.rs's FS_SRC/FS_IMG; only geometry
 // is tunable). The hero-grid card's wide glow pad is `consts::GLOW_PAD` (shared with off-screen
 // culling, so it has one home there).
 /// Card corner radius (tiles/shelves — `CardRow`'s rounded rect + its baked focus glow follow it).
-pub const CARD_RING_RAD: f32 = 14.0;
+pub const CARD_RING_RAD: f32 = CORNER;
 
 /// **The ALERT PANEL corner** — the full-frame glass sheet a block opens with OK
 /// (`Alert Views.dc.html`), as opposed to the anchored menus a chip or a button drops. Those keep
@@ -1620,7 +1590,7 @@ pub const CARD_RING_RAD: f32 = 14.0;
 /// OVER the pills it contains — enough that the sheet is unmistakably the outer shape, not enough
 /// for it to become one. That is the design's "as round as the pills inside it" objection to 60,
 /// measured on the one panel that actually holds pills.
-pub const ALERT_PANEL_RAD: f32 = 32.0;
+pub const ALERT_PANEL_RAD: f32 = CORNER;
 
 /// **The alert panels' HEAD ladder** — eyebrow → title → subtitle, in the design's own `margin-top`s
 /// (`Alert Views.dc.html` §1B and §1C, which spell the identical four numbers).

@@ -61,9 +61,9 @@ fn draw_list_row(
 ) {
     let cover = Rect::new(rect.x, rect.y, LIST_COVER_W, rect.h);
     if focused {
-        p.rrect(rect.inset(-10.0), 14.0, 14.0, crate::ui::theme::CONTROL_IDLE_FILL);
+        p.rrect(rect.inset(-10.0), crate::ui::theme::CORNER, crate::ui::theme::CORNER, crate::ui::theme::CONTROL_IDLE_FILL);
     }
-    crate::ui::widgets::card(p, cover, Art::Poster(Some(item)), 8.0, focused, 1.0,
+    crate::ui::widgets::card(p, cover, Art::Poster(Some(item)), crate::ui::theme::CORNER, focused, 1.0,
         if focused { 1.0 } else { 0.0 });
     let ink = if focused { crate::ui::theme::TEXT_PRIMARY } else { crate::ui::theme::TEXT_SECONDARY };
     let room = rect.w - LIST_COVER_W - 20.0;

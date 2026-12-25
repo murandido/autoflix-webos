@@ -50,7 +50,7 @@ impl Action {
 
 // ---- the mockup's own measurements, in app pixels (capture 582x420 scaled 48/56) -------------
 const PANEL_W: f32 = 504.0;
-const PANEL_RAD: f32 = 24.0;
+const PANEL_RAD: f32 = crate::ui::theme::CORNER;
 const PANEL_EDGE_GAP: f32 = 16.0;
 const PAD_LEFT: f32 = 36.0;
 const PAD_TOP: f32 = 32.0;
@@ -75,9 +75,9 @@ const DOT_D: f32 = 10.0;
 const DOT_GAP: f32 = 11.0;
 const BOTTOM_PAD: f32 = 22.0;
 
-const PANEL_FILL: [f32; 4] = [28.0 / 255.0, 24.0 / 255.0, 41.0 / 255.0, 1.0];
-const SERVER_INK: [f32; 4] = [185.0 / 255.0, 179.0 / 255.0, 201.0 / 255.0, 1.0];
-const OK_DOT: [f32; 4] = [62.0 / 255.0, 201.0 / 255.0, 107.0 / 255.0, 1.0];
+const PANEL_FILL: [f32; 4] = crate::ui::theme::CHROME_PANEL;
+const SERVER_INK: [f32; 4] = crate::ui::theme::TEXT_SECONDARY;
+const OK_DOT: [f32; 4] = crate::ui::theme::STATUS_DOT;
 
 pub(crate) const SHAPE: &str = "AccountMenu{header:str,rows:[u32],sel:u32}";
 
@@ -346,7 +346,7 @@ impl<H: AppLike> Screen<H> for AccountMenuScreen {
         let ax = r.x + PAD_LEFT;
         let ay = r.y + PAD_TOP;
         let avatar = Rect::new(ax, ay, AVATAR_D, AVATAR_D);
-        p.rrect(avatar, AVATAR_D * 0.5, AVATAR_D * 0.5, crate::ui::theme::FOCUS_PLATE);
+        p.rrect(avatar, AVATAR_D * 0.5, AVATAR_D * 0.5, crate::ui::theme::AVATAR_PLATE);
         if let Ok(cs) = std::ffi::CString::new(self.initial.as_str()) {
             crate::ui::label::Label::new(cs.as_ptr(), AVATAR_INK_SZ, crate::ui::theme::TEXT_PRIMARY)
                 .face(crate::text::FontRole::Avatar)
@@ -379,27 +379,26 @@ impl<H: AppLike> Screen<H> for AccountMenuScreen {
         for (i, action) in self.rows.iter().enumerate() {
             let rr = row_rect(r, i);
             let focused = self.sel == i as i32;
-            // The mockup's row has no colour fill; focus is the small zoom (owner, 2026-12-16:
-            // "debería ser un pequeño zoom, no un cambio de color tan radical").
-            let zoom = if focused { 1.02 } else { 1.0 };
+            // Focus is the filled row, the same one Settings and every list wear.
+            let ink = if focused {
+                p.rect(rr, crate::ui::theme::CORNER, crate::ui::theme::FOCUS_PLATE, crate::ui::theme::FOCUS_PLATE, 0.0);
+                crate::ui::theme::FOCUS_INK
+            } else {
+                crate::ui::theme::TEXT_PRIMARY
+            };
             let cy = rr.cy();
-            let icon_d = ICON_D * zoom;
             if let Some(icon) = Self::icon_of(*action) {
                 crate::ui::icons::draw(p, icon,
-                    Rect::new(r.x + ICON_X - (icon_d - ICON_D) * 0.5, cy - icon_d * 0.5, icon_d, icon_d),
-                    crate::ui::theme::TEXT_PRIMARY);
+                    Rect::new(r.x + ICON_X, cy - ICON_D * 0.5, ICON_D, ICON_D), ink);
             }
-            let label_sz = if focused { LABEL_SZ + 1 } else { LABEL_SZ };
             if let Ok(cs) = std::ffi::CString::new(label(*action)) {
-                crate::ui::label::Label::new(cs.as_ptr(), label_sz, crate::ui::theme::TEXT_PRIMARY)
+                crate::ui::label::Label::new(cs.as_ptr(), LABEL_SZ, ink)
                     .face(crate::text::FontRole::InterfaceSubTight)
                     .v(crate::ui::label::VAlign::Middle)
                     .draw(p, Rect::new(r.x + LABEL_X, cy - 20.0, r.w - LABEL_X - CHEVRON_INSET, 40.0));
             }
-            let chev_d = CHEVRON_D * zoom;
             crate::ui::icons::draw(p, crate::ui::icons::Icon::Chevron,
-                Rect::new(r.x + r.w - CHEVRON_INSET - (chev_d - CHEVRON_D), cy - chev_d * 0.5, chev_d, chev_d),
-                crate::ui::theme::TEXT_PRIMARY);
+                Rect::new(r.x + r.w - CHEVRON_INSET, cy - CHEVRON_D * 0.5, CHEVRON_D, CHEVRON_D), ink);
             let placed = <Self as Focusable<H>>::place(self, &action.key(), f.cx, At::Drawn)
                 .unwrap_or(Placed { rect: rr, rest_rect: rr, clip: r, index: Some(i as u32) });
             f.stop(p, Stop {

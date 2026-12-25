@@ -10,6 +10,7 @@
 //! the wire: `Detail` carries `genres` and `studios`, and Jellyfin's `Tags` field is not requested
 //! by the detail fetch. A row with nothing in it would be a heading claiming a fact the server never
 //! sent, so the table draws the rows it HAS data for and the module doc says why.
+use crate::text::FontRole;
 use std::ffi::{CStr, CString};
 use super::*;
 
@@ -26,7 +27,7 @@ const CHIP_PAD_X: f32 = 18.0;
 /// `gap: 12px` between chips.
 pub(super) const CHIP_GAP: f32 = 12.0;
 /// `border-radius: 12px` on a chip.
-pub(super) const CHIP_RAD: f32 = 12.0;
+pub(super) const CHIP_RAD: f32 = crate::ui::theme::CORNER;
 /// The rule under each row (`border-bottom: 1px solid rgba(255,255,255,0.1)`).
 const RULE_W: f32 = 1.0;
 /// Air between rows.
@@ -78,7 +79,12 @@ pub(super) fn rows(
         let mut x = field_x;
         let mut placed = Vec::new();
         for (elem, label) in chips {
-            let w = measure.width(&label, theme::size::CAPTION, false) + 2.0 * CHIP_PAD_X;
+            // A genre is a strip of tape, written on by hand; a studio is a printed chip.
+            let w = match elem {
+                Some(_) => crate::kern::layout_width(FontRole::Marker, &label, theme::size::CAPTION,
+                    || measure.width(&label, theme::size::CAPTION, true)),
+                None => measure.width(&label, theme::size::CAPTION, false),
+            } + 2.0 * CHIP_PAD_X;
             if x + w > field_right {
                 // One line per row: a chip that does not fit is a genre the page does not draw.
                 break;
@@ -185,20 +191,18 @@ pub(super) fn draw(
         for chip in &row.chips {
             let base = Rect::new(chip.rect.x, chip.rect.y - scrolled, chip.rect.w, chip.rect.h);
             let focused = chip.elem.is_some_and(|elem| focus == Some(elem));
-            // A chip is a LINK, and the reference draws it as a `.cb`: `outline: 3px solid #fff;
-            // outline-offset: 3px; transform: scale(1.06)` — the small zoom is the hover effect.
             let r = if focused { base.scaled(theme::DISC_FOCUS_SCALE) } else { base };
-            p.rrect(r, CHIP_RAD, CHIP_RAD, theme::CHIP_FILL);
-            if focused {
-                let out = theme::DISC_FOCUS_OFFSET + theme::DISC_FOCUS_W * 0.5;
-                p.rring(
-                    r.inset(-out),
-                    CHIP_RAD + out,
-                    theme::DISC_FOCUS_W,
-                    theme::CONTROL_FOCUS_OUTLINE,
-                );
-            }
-            crate::ui::label::Label::new(chip.label.as_ptr(), theme::size::CAPTION, theme::TEXT_PRIMARY)
+            let (fill, ink, role, rad) = match (focused, chip.elem) {
+                (true, _) => (theme::FOCUS_PLATE, theme::FOCUS_INK, FontRole::Marker, 0.0),
+                (false, Some(_)) => {
+                    let tape = crate::ui::label_card::tape_colour(&chip.label.to_string_lossy());
+                    (tape, theme::FOCUS_INK, FontRole::Marker, 0.0)
+                }
+                (false, None) => (theme::CHIP_FILL, theme::TEXT_PRIMARY, FontRole::Interface, CHIP_RAD),
+            };
+            p.rrect(r, rad, rad, fill);
+            crate::ui::label::Label::new(chip.label.as_ptr(), theme::size::CAPTION, ink)
+                .face(role)
                 .h(crate::ui::label::HAlign::Center)
                 .v(crate::ui::label::VAlign::Middle)
                 .draw(p, r);

@@ -286,7 +286,7 @@ fn a_page_changing_subject_jumps_rather_than_washing_the_old_one_across_it() {
     }
 }
 
-/// An artwork-less browsing page carries a soft violet-blue envelope instead of the flat app surface.
+/// An artwork-less browsing page carries a soft neutral envelope instead of the flat app surface.
 #[test]
 fn the_artworkless_page_ground_is_a_cool_gradient() {
     let mut ground = PageGround::new();
@@ -305,18 +305,16 @@ fn the_artworkless_page_ground_is_a_cool_gradient() {
     }
 }
 
-/// Artwork still keys the ground, but the wash leans toward the same violet-blue atmosphere.
+/// Artwork keys the ground and nothing else tints it: a grey picture gives a grey wash.
 #[test]
-fn an_artwork_keyed_page_ground_leans_cool_and_stays_legible() {
+fn an_artwork_keyed_page_ground_adds_no_hue_and_stays_legible() {
     let mut ground = PageGround::new();
     for _ in 0..120 {
         ground.key(Some([[0.4, 0.4, 0.4]; 4]), PageGround::CARD_W, 1.0 / 60.0);
     }
     for (i, corner) in ground.corners().iter().enumerate() {
-        // The surface base is the mockup's neutral #101010: the cool lean comes from the shared
-        // blue envelope, so it is clear where its weight is (top) and just not warm at the foot.
         if i < 2 {
-            assert!(corner[2] - corner[0] > 0.01, "corner {i} did not take the cool lean: {corner:?}");
+            assert!((corner[2] - corner[0]).abs() < 0.01, "corner {i} tinted a grey picture: {corner:?}");
         } else {
             assert!(corner[2] >= corner[0], "corner {i} must not lean warm: {corner:?}");
         }

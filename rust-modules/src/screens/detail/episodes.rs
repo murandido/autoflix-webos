@@ -34,9 +34,9 @@ const ROW_PAD: f32 = 16.0;
 /// A row's full height: the still plus [`ROW_PAD`] above and below it.
 pub(crate) const ROW_H: f32 = H + 2.0 * ROW_PAD;
 /// The row's corner radius (the reference's `border-radius:18px`).
-const ROW_RAD: f32 = 18.0;
+const ROW_RAD: f32 = crate::ui::theme::CORNER;
 /// The still's corner radius (the reference's `border-radius:12px`).
-const STILL_RAD: f32 = 12.0;
+const STILL_RAD: f32 = crate::ui::theme::CORNER;
 /// The still↔text gap (the reference's row `gap:32px`).
 const TEXT_GAP: f32 = 32.0;
 /// The side-by-side gap between the season column and this list (the reference's `gap:48px`),

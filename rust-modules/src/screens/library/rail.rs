@@ -138,7 +138,7 @@ impl RailPart {
         if self.elems.is_empty() || (!self.in_region(f.cx) && self.alpha.pos <= 0.01) { return; }
         let p = f.painter.alpha(f.page_alpha * self.alpha.pos);
         let track = Rect::new(self.rect.x, self.rect.y - RAIL_CAP_PAD, self.rect.w, self.rect.h + 2.0 * RAIL_CAP_PAD);
-        p.rect_sheened(track, RAIL_TRACK_W * 0.5, theme::scrim_black(0.30), theme::scrim_black(0.40));
+        p.rect_sheened(track, crate::ui::theme::CORNER, theme::scrim_black(0.30), theme::scrim_black(0.40));
         let _clip = (rail_geom(self.elems.len()).3 > 0.5).then(|| f.clip(p, self.rect));
         let current = grid_index.map(|index| self.letter_for_item(index));
         for (index, label) in self.labels.iter().enumerate() {
@@ -152,9 +152,8 @@ impl RailPart {
                 // spill over its neighbours.
                 let r = (RAIL_PITCH - 2.0) * 0.5;
                 let disc = Rect::new(slot.cx() - r, slot.cy() - r, r * 2.0, r * 2.0);
-                q.rect(disc, r, theme::FOCUS_PLATE, theme::FOCUS_PLATE, 0.0);
-                q.rring(disc, r, theme::FOCUS_RIM_W, theme::FOCUS_RIM);
-                theme::TEXT_PRIMARY
+                q.rect(disc, theme::CORNER, theme::FOCUS_PLATE, theme::FOCUS_PLATE, 0.0);
+                theme::FOCUS_INK
             } else if current == Some(index) { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY };
             crate::ui::label::Label::new(label.as_ptr(), theme::size::CAPTION, ink).bold()
                 .h(crate::ui::label::HAlign::Center).draw(q, slot);

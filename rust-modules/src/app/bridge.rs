@@ -1435,7 +1435,6 @@ impl Rig<AppHost> for Bridge {
         }
         let chrome = self.chrome.read(self.strip.chip_expand_pos());
         self.strip.draw(chrome.labels, p, glass.tab_band_mut());
-        let bar_face = glass.tab_face();
         // The bar's two right-hand action discs — Search and Settings (owner, 2026-12-16:
         // "buscador junto con ajustes"): the accent plate when focused or when they name the
         // page that is up (Settings on Ajustes, Search on Buscar).
@@ -1446,7 +1445,7 @@ impl Rig<AppHost> for Bridge {
             p, search_lit, crate::ui::icons::Icon::Search,
             crate::ui::widgets::SEARCH_DISC_FRAME,
         );
-        crate::ui::widgets::profile_chip_with(p, chrome.profile, chrome.chip_expand, bar_face);
+        crate::ui::widgets::profile_chip_with(p, chrome.profile, chrome.chip_expand);
         // The mockup's clock: 17px/700 `--muted`, right-aligned on the 72px margin, centred on the
         // bar's line. The chip sits one gap left of it (Settings moved into the profile menu, #503).
         if crate::route::show_clock() {

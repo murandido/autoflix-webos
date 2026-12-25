@@ -1629,6 +1629,22 @@
     "description": "Film genre: the American frontier.",
     "value": "Western"
   },
+  "browse.hero.episode": {
+    "value": "Episode",
+    "description": "Printed field name on the Home label, above the season and episode number."
+  },
+  "browse.hero.left": {
+    "value": "Left",
+    "description": "Printed field name on the Home label, above how much time is left, e.g. 38 min."
+  },
+  "browse.hero.rating": {
+    "value": "Rating",
+    "description": "Printed field name on the Home label, above the age rating."
+  },
+  "browse.hero.year": {
+    "value": "Year",
+    "description": "Printed field name on the Home label, above the release year."
+  },
   "browse.home.continue": {
     "value": "Continue",
     "description": "browse home continue"

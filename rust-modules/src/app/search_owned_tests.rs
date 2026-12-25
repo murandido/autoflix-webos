@@ -729,11 +729,11 @@ fn owned_search_return_memory_reconstructs_positions_with_a_query_guard() {
 }
 
 /// Legacy `ui/search/mod.rs`'s `the_strip_is_a_zone_with_its_own_cursor` and
-/// `the_profile_chip_is_the_bars_leftmost_stop`, on the shared container: Search no longer keeps
+/// the profile chip's end stop, on the shared container: Search no longer keeps
 /// a strip cursor of its own — `TabContainer` publishes the members and the focus engine walks
 /// them — so what is left to grade is the seam. ▲ from the field lands under OUR pill (the one the
-/// screen is drawn as selected on), ◀ walks to the profile chip at the left end and cannot
-/// underflow it, ▶ comes back onto the first pill, and ▼ off the bar is the field again.
+/// screen is drawn as selected on), ▶ walks to the profile chip at the right end and cannot
+/// pass it, ◀ comes back onto Search, and ▼ off the bar is the field again.
 #[test]
 fn owned_search_walks_the_shared_strip_to_the_chip_and_back_to_the_field() {
     let _serial = crate::testlock::serial();
@@ -751,14 +751,14 @@ fn owned_search_walks_the_shared_strip_to_the_chip_and_back_to_the_field() {
         "▲ lands under the pill the screen is drawn as selected on");
 
     for i in 2..10 {
-        frame(&mut d, &mut rig, AppArg::Search, tick(i), script_key(Key::Left, tick(i)));
+        frame(&mut d, &mut rig, AppArg::Search, tick(i), script_key(Key::Right, tick(i)));
     }
     assert_eq!(d.focus().map(|key| key.elem), Some(base + 4),
-        "◀ walks the pills to the profile chip at the left end and stops there rather than wrapping");
+        "▶ walks the bar to the profile chip at the right end and stops there rather than wrapping");
 
-    frame(&mut d, &mut rig, AppArg::Search, tick(10), script_key(Key::Right, tick(10)));
-    assert_eq!(d.focus().map(|key| key.elem), Some(base),
-        "▶ walks from the chip onto the first pill, Home");
+    frame(&mut d, &mut rig, AppArg::Search, tick(10), script_key(Key::Left, tick(10)));
+    assert_eq!(d.focus().map(|key| key.elem), Some(base + 3),
+        "◀ walks from the chip onto Search");
 
     frame(&mut d, &mut rig, AppArg::Search, tick(11), script_key(Key::Down, tick(11)));
     assert_eq!(d.focus(), Some(field), "▼ off the bar lands on the field, whatever pill it was on");

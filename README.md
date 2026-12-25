@@ -8,8 +8,8 @@ Cliente nativo do Jellyfin para TVs LG com webOS, em Rust: a interface é desenh
 vai para o decodificador da própria TV. É a versão de TV do Autoflix; a de computador fica em
 [murandido/CrustyFin](https://github.com/murandido/CrustyFin).
 
-> **Em construção.** Nome, ícones e textos em português já são do Autoflix. O visual das telas ainda é o do
-> Butaca, e esta versão ainda não foi testada em uma TV.
+> **Em construção.** Nome, textos e visual das telas já são do Autoflix, mas esta versão ainda não foi testada
+> em uma TV.
 
 ## O que ele faz
 

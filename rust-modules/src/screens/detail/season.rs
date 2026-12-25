@@ -28,7 +28,7 @@ pub(crate) const CARD_PAD_Y: f32 = 18.0;
 /// Air between a card's name and its sub line (the reference's `gap:4px`).
 pub(crate) const CARD_INNER_GAP: f32 = 4.0;
 /// A card's corner radius (the reference's `border-radius:16px`).
-pub(crate) const CARD_RAD: f32 = 16.0;
+pub(crate) const CARD_RAD: f32 = crate::ui::theme::CORNER;
 /// The eyebrow's insets (the reference's `padding:0 0 6px 24px`).
 pub(crate) const HEAD_INSET_X: f32 = 24.0;
 pub(crate) const HEAD_INSET_BOT: f32 = 6.0;

@@ -1084,15 +1084,14 @@ impl RouteLayout {
     fn draw_crumb(self, p: Painter, top: f32, back_to: &str, measure: &dyn Measure, focused: bool) {
         let h = CRUMB_BAND;
         let cy = top + h * 0.5;
-        let ink = if focused { theme::TEXT_PRIMARY } else { theme::TEXT_SECONDARY };
+        let ink = if focused { theme::FOCUS_INK } else { theme::TEXT_SECONDARY };
         if focused {
             // The capsule stops at the narrative's left edge, i.e. on the safe margin: an inflated
             // one would put its own edge inside the overscan exclusion zone, which is the defect
             // `CHIP_FRAME` records for the profile chip. The chevron's bearing supplies the lead.
             let w = (self.crumb_rect(back_to, measure).w + theme::space::XS).min(self.narrative.w);
             let r = Rect::new(self.narrative.x, top, w, h);
-            p.rrect(r, h * 0.5, h * 0.5, theme::FOCUS_PLATE);
-            p.rring(r, h * 0.5, theme::FOCUS_RIM_W, theme::FOCUS_RIM);
+            p.rrect(r, theme::CORNER, theme::CORNER, theme::FOCUS_PLATE);
         }
         icons::draw(
             p,
@@ -1999,60 +1998,16 @@ mod tests {
         (x.max(y) + 0.05) / (x.min(y) + 0.05)
     }
 
-    /// **The regression this fallback shipped with**: a device capture of first-run consent read as
-    /// "no ambient light" because three of the four authored stops sat within ~15 8-bit codes of
-    /// `theme::surface_app()` in both hue and luminance — a wash with almost no wash in it. A real
-    /// keyed hero ground gets its contrast from an actual photograph; this one has to author its
-    /// own, so it is pinned directly: the brightest and darkest corners must differ by a real
-    /// multiple (not `AmbientWash`'s own ~1.8x floor, which a near-uniform fallback could still
-    /// clear), and every corner must still hold the same legibility floors
-    /// `a_ground_never_outshines_the_fine_print_that_sits_on_it` holds a real keyed hero to, since
-    /// the crumb caption and the copy paragraph both read in `TEXT_TERTIARY`/`TEXT_READING` over
-    /// this exact ground with no further dimming.
+    /// The ground of a page with no artwork is the store's dark wall: near-black, nearly flat, and
+    /// every ink the page prints on it holds its floor.
     #[test]
-    fn the_pre_home_fallback_reads_as_a_directional_wash() {
-        let c = theme::ROUTE_GROUND_FALLBACK;
-        let luma: Vec<f32> = c.iter().map(|corner| rel_luma(*corner)).collect();
-        let (lo, hi) = (
-            luma.iter().cloned().fold(f32::INFINITY, f32::min),
-            luma.iter().cloned().fold(f32::NEG_INFINITY, f32::max),
-        );
-        assert!(
-            hi / lo.max(1e-6) >= 2.5,
-            "corners span only {lo:.4}..{hi:.4} — too close in luminance to read as directional \
-             light on a television"
-        );
-        for (i, corner) in c.iter().enumerate() {
+    fn the_pre_home_fallback_is_a_quiet_wall_the_copy_reads_on() {
+        for (i, corner) in theme::ROUTE_GROUND_FALLBACK.iter().enumerate() {
+            assert!(rel_luma(*corner) < 0.02, "corner {i} is not dark");
             let t = contrast(theme::TEXT_TERTIARY, *corner);
-            assert!(
-                t >= 3.0,
-                "corner {i}: TEXT_TERTIARY at {t:.2}:1, under the 3:1 floor the crumb caption reads at"
-            );
+            assert!(t >= 3.0, "corner {i}: TEXT_TERTIARY at {t:.2}:1");
             let p = contrast(theme::TEXT_PRIMARY, *corner);
             assert!(p >= 7.0, "corner {i}: TEXT_PRIMARY at {p:.2}:1");
-        }
-    }
-
-    /// The fallback must not merely be brighter — it must stay materially distinct from a flat
-    /// `SURFACE_APP` fill, which is the specific failure mode the correction fixed (three of four
-    /// stops used to sit within ~15 8-bit codes of it in both hue AND luminance). Measured as raw
-    /// mean per-channel distance (display-encoded, not WCAG-linearized) rather than luminance
-    /// alone: WCAG luminance compresses the shadow end sharply, so a corner that is UNMISTAKABLY
-    /// darker at the near-black end can read as luminance-
-    /// close to the surface while an 8-bit-code comparison — closer to how banding-free darks
-    /// actually read on a panel — shows it plainly is not.
-    #[test]
-    fn every_fallback_corner_is_visibly_apart_from_the_app_surface() {
-        for (i, corner) in theme::ROUTE_GROUND_FALLBACK.iter().enumerate() {
-            let d: f32 = (0..3)
-                .map(|ch| (corner[ch] - theme::surface_app()[ch]).abs())
-                .sum::<f32>()
-                / 3.0;
-            assert!(
-                d > 0.06,
-                "corner {i} sits only {d:.4} from SURFACE_APP's own raw channel values — that \
-                 reads as the app's flat ground, not atmosphere"
-            );
         }
     }
 

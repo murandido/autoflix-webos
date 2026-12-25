@@ -1474,14 +1474,18 @@ print("== shipped fonts ==")
 # return (the files are named appfont*.ttf, so nothing about the filename reveals the swap).
 ALLOWED = {"Inter", "Arimo", "Roboto", "Noto Sans", "Source Sans 3", "Noto Sans CJK KR",
            "Manrope", "Fraunces", "Noto Sans Arabic", "Noto Sans Hebrew", "Noto Sans Thai",
-           "Noto Sans Devanagari"}
+           "Noto Sans Devanagari", "Archivo", "Archivo Medium", "Archivo SemiBold",
+           "Archivo ExtraBold", "Archivo Titulo ExtraBold", "Permanent Marker"}
 for f in ("pkg/appfont.ttf", "pkg/appfont-bold.ttf", "pkg/appfont-cjk.ttf",
           "pkg/appfont-manrope-400.ttf", "pkg/appfont-manrope-600.ttf", "pkg/appfont-manrope-700.ttf",
           "pkg/appfont-brand-700.ttf", "pkg/appfont-clock-700.ttf", "pkg/appfont-manrope-800.ttf",
           "pkg/appfont-manrope-500.ttf", "pkg/appfont-manrope-500-sub.ttf",
           "pkg/appfont-fraunces-600.ttf", "pkg/appfont-fraunces-700.ttf",
           "pkg/appfont-arabic.ttf", "pkg/appfont-hebrew.ttf", "pkg/appfont-thai.ttf",
-          "pkg/appfont-devanagari.ttf"):
+          "pkg/appfont-devanagari.ttf",
+          "pkg/appfont-archivo-400.ttf", "pkg/appfont-archivo-500.ttf", "pkg/appfont-archivo-600.ttf",
+          "pkg/appfont-archivo-700.ttf", "pkg/appfont-archivo-800.ttf",
+          "pkg/appfont-archivo-titulo-800.ttf", "pkg/appfont-marker.ttf"):
     fam = font_family(ROOT / f)
     check(fam in ALLOWED, f"{f} family={fam!r} is redistributable (allowed: {sorted(ALLOWED)})")
 # The fallback face, checked for PRESENCE separately: the payload assertion below only runs when
@@ -1566,6 +1570,8 @@ expected = {
     "appfont-manrope-500.ttf", "appfont-manrope-500-sub.ttf",
     "appfont-fraunces-600.ttf", "appfont-fraunces-700.ttf",
     "appfont-arabic.ttf", "appfont-hebrew.ttf", "appfont-thai.ttf", "appfont-devanagari.ttf",
+    "appfont-archivo-400.ttf", "appfont-archivo-500.ttf", "appfont-archivo-600.ttf", "appfont-archivo-700.ttf",
+    "appfont-archivo-800.ttf", "appfont-archivo-titulo-800.ttf", "appfont-marker.ttf",
     "OFL.txt",
     "THIRD-PARTY-NOTICES.md", "LICENSE", "LICENSING.md", "TRADEMARKS.md", *NEEDED_LICENCES,
 }

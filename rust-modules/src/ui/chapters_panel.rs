@@ -26,7 +26,7 @@ const CH_W: f32 = 288.0;
 const CH_H: f32 = 162.0; // 16:9 still
 const CH_GAP: f32 = 24.0;
 const CH_TOP: f32 = 684.0; // thumbnail top — name/time fit above the tabs (SCR_H-128)
-const CH_RAD: f32 = 10.0;
+const CH_RAD: f32 = crate::ui::theme::CORNER;
 /// Focus rim on the selected chapter. The card family's resting sheen ([`theme::CARD_SHEEN`] .22 /
 /// 1px) washes out over the hardware video plane the same way an unkeyed control's edge did — pure
 /// white and a thicker stroke are what keep "which chapter" readable from the couch while scrolling.

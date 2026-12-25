@@ -859,7 +859,7 @@ pub(crate) fn draw_watched_disc(p: Painter, card: Rect, s: f32) {
     let d = 40.0 * s;
     let inset = 12.0 * s;
     let disc = Rect::new(card.x + card.w - d - inset, card.y + inset, d, d);
-    p.rect(disc, d * 0.5, theme::accent(), theme::accent(), 0.0);
+    p.rect(disc, theme::CORNER, theme::accent(), theme::accent(), 0.0);
     let glyph = d * 0.56;
     crate::ui::icons::draw(p, crate::ui::icons::Icon::Check,
         Rect::new(disc.x + (d - glyph) * 0.5, disc.y + (d - glyph) * 0.5, glyph, glyph),
@@ -1257,7 +1257,7 @@ pub(crate) fn progress_bar(p: Painter, card: Rect, rad: f32, h: f32, frac: f32, 
 
 /// The corner radius of [`text_block_highlight`] — the detail page's About columns and its episode
 /// filmstrip both drew an 18 here, independently, and it is one object doing one job.
-pub(crate) const TEXT_BLOCK_HL_RAD: f32 = 18.0;
+pub(crate) const TEXT_BLOCK_HL_RAD: f32 = crate::ui::theme::CORNER;
 
 /// **THE "this block of text is the thing you are on" panel** — the focus mark for a run of prose
 /// that is not a card: the detail page's four About columns and its episode filmstrip's metadata
@@ -1309,7 +1309,7 @@ pub(crate) fn text_block_highlight(p: Painter, r: Rect) {
 // not a resized one.
 const KEYLINE_PAD_X: f32 = 7.0;
 const KEYLINE_PAD_Y: f32 = 6.0;
-const KEYLINE_RAD: f32 = 5.0;
+const KEYLINE_RAD: f32 = crate::ui::theme::CORNER;
 const KEYLINE_W: f32 = 1.5;
 /// The chip's label weight — the mock's `font-weight:600`. See [`keyline_chip`] for why it is bold.
 const KEYLINE_BOLD: std::os::raw::c_int = 1;
@@ -1403,7 +1403,7 @@ pub(crate) const KEYCAP_H: f32 = 36.0;
 /// two caps of different widths on one line read as two different objects.
 const KEYCAP_MIN_W: f32 = 74.0;
 const KEYCAP_PAD_X: f32 = 12.0;
-const KEYCAP_RAD: f32 = 8.0;
+const KEYCAP_RAD: f32 = crate::ui::theme::CORNER;
 /// Stroke width — the design's 1.5, the same weight as [`keyline_chip`]'s and `ControlStyle::Keyline`'s.
 const KEYCAP_W: f32 = 1.5;
 /// A cap's label is BOLD [`theme::size::MICRO`]: it is a one-line de-emphasised LABEL in the rung's
@@ -2714,49 +2714,25 @@ pub(crate) fn profile_chip_text(
     (CString::new(initial).unwrap_or_default(), name, name_w)
 }
 
-/// Draw a profile chip from captured data and the bar's material decision for this frame.
+/// How far the focused avatar's ring stands outside it.
+const CHIP_RING: f32 = 5.0;
+
+/// Draw the profile chip from captured data.
 ///
-/// `chip_expand` comes from this frame's borrowed [`ChromeRead`] (`StripRender` motion owned by the
-/// `Bridge`), while `bar_material` comes from the application-owned `GlassPlan`. Normal chrome and
-/// its bare-`fn` lift receive those same owner publications rather than recovering either through
-/// a static.
-pub(crate) fn profile_chip_with(p: Painter, data: ProfileChipRead<'_>, chip_expand: f32, bar_material: Option<crate::gfx::GlassFace>) {
+/// `chip_expand` is the focus spring from this frame's borrowed [`ChromeRead`].
+pub(crate) fn profile_chip_with(p: Painter, data: ProfileChipRead<'_>, chip_expand: f32) {
     let r = CHIP_FRAME;
     let expand = chip_expand;
     let d = r.w;
     let thumb_s = data.thumb;
     let initial_c = data.initial;
-    let name_c = data.name;
-    let name_w = data.name_w;
-    // ---- the capsule UNDER the avatar, ALWAYS: the tab track's material, inset and radius — a
-    // round surround at rest (the control is contained before it is focused, as the track's pills
-    // are), widening rightward with the unfurl to hold the name. The face is at full strength at
-    // every `e`; only the WIDTH moves, which is what `chip_cap` expresses. It was drawn only while
-    // focused, faded in with `e`, until 2026-09-01; the resting surround is the design since, and
-    // it is real glass again since 2026-09-02 (a flat copy of the face stood in for one day). The
-    // band is priced as the union of both surfaces at rest — `band_region`, `BAND_REGION_X0` —
-    // and measured on the set with the surround up: `home-hero` and `home-fold` both clear 50.
     let e = expand.clamp(0.0, 1.0);
-    // **At rest the avatar stands bare**, which is what the mockup draws: `#avatar` is a 46px disc
-    // with a 2px rim and no surround. The capsule is the FOCUSED control's own material, so it
-    // arrives with the unfurl instead of always being there — see `chip_cap`.
+    // The avatar is the one round control on the bar, so its focus is a ring in the focus plate's
+    // colour rather than a filled square. It keeps the disc's size: the bar does not move.
     if e > 0.002 {
-        // The rect comes from [`chip_cap`] rather than being built here, because it is also what
-        // [`GLASS_TRACK_MAX`] is solved against — see there.
-        let cap = chip_cap(e, name_w);
-        // the tab track's own material — literally the same material: glass when the track
-        // resolved glass this frame, the flat capsule when it did not.
-        // **The second comp's `#avatar` has no focus face at all**: no capsule to widen into, no
-        // ring, no lift — the disc IS the control, and the comp gives it no `:hover` rule to wear.
-        // What used to be drawn here was the first comp's unfurling name capsule.
-        let _ = (cap, bar_material);
-        // **The second comp's avatar is a bare disc: no unfurl, no name.** The first comp grew a
-        // capsule carrying the profile name on focus; this one keeps the row to one 46px circle and
-        // lets the nav start 20px to its right, so there is nothing here to widen into.
-        let _ = (name_c, CHIP_NAME_GAP);
+        let ring = r.inset(-CHIP_RING);
+        p.alpha(e).rrect(ring, ring.w * 0.5, ring.w * 0.5, theme::FOCUS_PLATE);
     }
-    // No lift: the comp's avatar is a flat disc with no focus face (see above).
-    let _ = (e,);
     let mut drew = false;
     if !thumb_s.is_empty() {
         let (t, tw, th) = resolve_tex_wh_on(crate::registry::current(), thumb_s, 128, 128, 0);
@@ -2904,11 +2880,8 @@ impl View for CircleButton {
     fn draw(&self, _e: &Env, p: Painter) {
         let base = self.frame;
         let r = base.scaled(self.scale);
-        // **A disc's FACE only changes over video.** The reference's `.cb` (a disc on a page)
-        // marks focus with an outline and nothing else — its background is the resting one — while
-        // `.ob` (a transport disc over video) does take a white 16% film. Asking for the focused
-        // face on a page would paint the `.btn` plate on a control the reference never fills.
-        let plate_focused = self.focused && self.ground == ControlGround::Unkeyed;
+        // Focus fills the control with the label amber, on a page and over video alike.
+        let plate_focused = self.focused;
         let face = self.style.face(plate_focused, self.ground, self.palette);
         let ink = face.ink;
         // The DISC is the frame's HEIGHT, not its width: an unfurled control is a capsule, and
@@ -2920,31 +2893,17 @@ impl View for CircleButton {
         // flag — at rest both are no-ops on a circle.
         let plate = face_box(r);
         if self.focused {
-            control_cast(p, plate, plate.h * 0.5);
+            control_cast(p, plate, theme::CORNER);
         }
         control_rim(
             p,
             plate,
-            plate.h * 0.5,
+            theme::CORNER,
             face.top,
             face.body,
             plate_focused,
             self.ground,
         );
-        // **The mockup's own focus mark for a disc.** On a page it is `.cb` — `outline: 3px solid
-        // #fff; outline-offset: 3px`, the face unchanged — and over video it is `.ob`, whose
-        // white 16% face (the `face` above already carries it) is ringed in white 60%. The owner's
-        // 2026-12-14 call: where the reference states a focus treatment, the reference wins.
-        if self.focused {
-            let (col, w, off) = if self.ground == ControlGround::Unkeyed {
-                (theme::PLAYER_DISC_FOCUS_RING, theme::DISC_FOCUS_W, 0.0)
-            } else {
-                (theme::CONTROL_FOCUS_OUTLINE, theme::DISC_FOCUS_W, theme::DISC_FOCUS_OFFSET)
-            };
-            let out = off + w * 0.5;
-            let ring = plate.inset(-out);
-            p.rring(ring, ring.h * 0.5, w, col);
-        }
         if let Some(icon) = self.icon {
             // vector glyph at the shared DISC_ICON_RATIO box, centred on the DISC: one ratio for
             // every round control in the app, and no state in which it moves.
@@ -3000,7 +2959,7 @@ pub(crate) fn draw_back_control_at(p: Painter, focused: bool, frame: Rect) {
 pub(crate) fn draw_bar_disc(p: Painter, lit: bool, icon: crate::ui::icons::Icon, frame: Rect) {
     let fill = if lit { theme::accent() } else { theme::with_a(theme::CHROME_TEXT, 0.08) };
     let ink = if lit { theme::ink_on_accent() } else { theme::CHROME_TEXT };
-    p.rect(frame, frame.w * 0.5, fill, fill, 0.0);
+    p.rect(frame, theme::CORNER, fill, fill, 0.0);
     let isz = 26.0f32;
     crate::ui::icons::draw(
         p,
@@ -3019,7 +2978,7 @@ pub(crate) fn draw_own_disc(p: Painter, focused: bool, icon: crate::ui::icons::I
         .style(if lit {
             ControlStyle::Custom {
                 fill: theme::CHROME_LIT,
-                ink: theme::TEXT_PRIMARY,
+                ink: theme::FOCUS_INK,
             }
         } else {
             ControlStyle::Accent
@@ -3047,26 +3006,22 @@ where
     f.focus.current.and_then(|k| k.elem.index()) == Some(crate::ui::table_screen::CRUMB_ELEM)
 }
 
-/// **The lavender focus plate a full-width row lights with** when the cursor is on it (Settings,
+/// **The amber focus plate a full-width row lights with** when the cursor is on it (Settings,
 /// the servers list): the `FOCUS_PLATE` body under its lit top stop and the `FOCUS_RIM` edge, the
-/// same material the A-Z rail, the login rows and the season strip wear. The mockup's white `.h`
-/// outline around a 1316px row read as a hard white box from the couch (owner, 2026-12-16: "el
-/// hover ese que es un cuadro blanco es horrible"); a plate names the row without boxing it. The
+/// same material the A-Z rail, the login rows and the season strip wear. The
 /// 2px inset keeps the row's own hairline edge visible instead of covering it.
 pub(crate) fn focus_plate(p: Painter, rect: Rect, radius: f32) {
     let r = rect.inset(2.0);
-    p.rect(r, radius, theme::FOCUS_PLATE_TOP, theme::FOCUS_PLATE, 0.0);
-    p.rring(r, radius, theme::FOCUS_RIM_W, theme::FOCUS_RIM);
+    p.rect(r, radius, theme::FOCUS_PLATE, theme::FOCUS_PLATE, 0.0);
 }
 
-/// **The lavender ring a rounded control wears** when the cursor is on it (a theme card, an
-/// accent disc, a segment option): the mockup's `.h` geometry (3px stroke, 2px offset) in the
-/// focus ring's lavender instead of white.
+/// **The cursor on a choice**: a white ring outside the face, where the amber fill already says
+/// which option is chosen.
 pub(crate) fn focus_ring(p: Painter, rect: Rect, radius: f32) {
     const RING: f32 = theme::CONTROL_FOCUS_W;
     const OFFSET: f32 = theme::CONTROL_FOCUS_OFFSET;
     let f = rect.inset(-(OFFSET + RING));
-    p.rring(f, radius + OFFSET + RING, RING, theme::CARD_FOCUS_RING);
+    p.rring(f, radius + OFFSET + RING, RING, theme::CONTROL_FOCUS_OUTLINE);
 }
 
 /// Register the visible Back control as a pointer stop at its drawn frame.
@@ -3172,7 +3127,7 @@ impl View for PageDots {
             };
             p.rect(
                 Rect::new(x, self.y, w, Self::DOT),
-                Self::DOT * 0.5,
+                0.0,
                 col,
                 col,
                 0.0,
@@ -4437,7 +4392,7 @@ pub struct TransportButton {
     /// **The pointer is over this disc, without focus having followed it** (#493). The transport's
     /// discs register `Hover::Ignore` (a pointer over them does not park the D-pad focus), so a bare
     /// `focused` flag leaves them with no feedback at all while pointed at. This third state gives
-    /// them a face distinct from focus: a brighter film + the pure-white rim, never the violet
+    /// them a face distinct from focus: a brighter film + the pure-white rim, never the amber
     /// [`ACCENT`] plate focus paints.
     pub pointed: bool,
     /// WHICH GROUND this disc stands on — see [`ControlGround`]. It defaults to
@@ -4521,17 +4476,17 @@ impl View for TransportButton {
         // (`Hover::Ignore`, so a pointer never parks focus on them), which left them with no feedback
         // at all while pointed at. A pointed disc takes the brighter `CONTROL_POINTED_FILL_UNKEYED`
         // film and the focused pure-white rim, so the pointer's nearness is visible without the
-        // violet plate and cast that say "the remote is here". Focus outranks it: a focused disc
+        // amber plate and cast that say "the remote is here". Focus outranks it: a focused disc
         // never draws pointed.
         let pointed = self.pointed && !self.focused;
         let (top, body) = (face.top, face.body);
         if self.focused {
-            control_cast(p, r, r.w * 0.5);
+            control_cast(p, r, theme::CORNER);
         }
         control_rim(
             p,
             r,
-            r.w * 0.5,
+            theme::CORNER,
             top,
             body,
             self.focused || pointed,
@@ -4898,7 +4853,7 @@ impl StripInks {
     pub(crate) const MOCKUP: Self = Self {
         idle: theme::CHROME_MUTED,
         selected: theme::CHROME_INK_ON_LIT,
-        focused: theme::CHROME_INK_ON_LIT,
+        focused: theme::FOCUS_INK,
     };
     /// The pill's ink at mixes `(focus, selected)`.
     ///
@@ -5126,7 +5081,7 @@ impl TabPill {
             }
             None => match self.style {
                 TabStyle::Button if self.focused => {
-                    (Some(theme::FOCUS_PLATE), theme::TEXT_PRIMARY, 1.0)
+                    (Some(theme::FOCUS_PLATE), theme::FOCUS_INK, 1.0)
                 }
                 TabStyle::Button if self.selected && self.ground == ControlGround::Unkeyed => {
                     // Over video the selected tab keeps the quiet plated tint: accent ink on a
@@ -5136,7 +5091,7 @@ impl TabPill {
                 TabStyle::Button if self.selected => {
                     // An ON toggle (Favoritos) keeps the idle plate and says so in the accent's
                     // ink (2026-12-14): the same "active value" mark a filter chip uses, so a
-                    // filled violet pill never has to mean both "on" and "focused".
+                    // filled amber pill never has to mean both "on" and "focused".
                     (Some(self.ground.idle_fill()), theme::accent_text(), 1.0)
                 }
                 // The standalone pill is a CONTROL FACE, so its idle fill is the one the GROUND
@@ -5144,7 +5099,7 @@ impl TabPill {
                 // [`ControlGround`], and the rim it is drawn with below.
                 TabStyle::Button => (Some(self.ground.idle_fill()), theme::CONTROL_IDLE_INK, 1.0),
                 TabStyle::Segment { .. } if self.focused => {
-                    (Some(theme::FOCUS_PLATE), theme::TEXT_PRIMARY, 1.0)
+                    (Some(theme::FOCUS_PLATE), theme::FOCUS_INK, 1.0)
                 }
                 TabStyle::Segment { selected: true } if self.plated => {
                     (Some(theme::TAB_PLATE_SELECTED), theme::TEXT_PRIMARY, 1.0)
@@ -5210,10 +5165,9 @@ impl View for TabPill {
         let r = self.frame;
         let (fill, ink, bold_mix) = self.face();
         if let Some(bg) = fill {
-            let rad = r.h * 0.5;
+            let rad = theme::CORNER;
             if matches!(self.style, TabStyle::Button) {
                 let r = face_box(r);
-                let rad = r.h * 0.5;
                 if self.focused {
                     control_cast(p, r, rad);
                 }
@@ -5679,7 +5633,7 @@ impl TabStrip {
                 // tracked strip insets the plate 2px vertically and pins its radius. The season
                 // strip (plated) keeps the capsule it has always drawn.
                 let (r, rad) = if plated_now {
-                    (Rect::new(x, top, w, h).scaled(scale), h * 0.5)
+                    (Rect::new(x, top, w, h).scaled(scale), theme::CORNER)
                 } else {
                     let r = Rect::new(x, top + 2.0, w, (h - 4.0).max(1.0)).scaled(scale);
                     (r, TAB_PILL_RAD)
@@ -5756,7 +5710,7 @@ impl TabStrip {
             if a > 0.004 && w > 2.0 * inset + 0.5 {
                 let bar_h = theme::SELECTION_UNDERLINE_H;
                 let r = Rect::new(x + inset, top + h - 2.0 - bar_h - 4.0, w - 2.0 * inset, bar_h);
-                p.alpha(a).rrect(r, bar_h * 0.5, bar_h * 0.5, sel_col);
+                p.alpha(a).rrect(r, 0.0, 0.0, sel_col);
             }
         }
         // The FOCUS capsule keeps its near-white fill: it is the one thing on this row that must not
@@ -5785,21 +5739,6 @@ impl TabStrip {
             // box-shadow:0 6px 24px -6px rgba(170,92,195,.6) }`. The white at 16% is the MENUS'
             // focus face (server cards, settings cards); the bar's row lights in its accent.
             TabGround::Tracked { .. } => {
-                // `box-shadow: 0 6px 24px -6px rgba(170,92,195,.6)` — the comp lifts its focused
-                // tab on a violet penumbra, which is what makes the plate read as sitting OVER the
-                // bar rather than being a flat swatch of it.
-                let (fx, fw) = self.foc.span();
-                let a = self.foc.alpha();
-                if a > 0.004 && fw > 0.5 {
-                    let r = Rect::new(fx, top + 2.0, fw, (h - 4.0).max(1.0)).scaled(TAB_FOCUS_SCALE);
-                    p.alpha(a).shadow(
-                        r,
-                        TAB_PILL_RAD,
-                        TAB_FOCUS_GLOW_BLUR,
-                        TAB_FOCUS_GLOW_DY,
-                        theme::with_a(theme::TAB_FOCUS_FILL, TAB_FOCUS_GLOW_A),
-                    );
-                }
                 cap(&self.foc, theme::FOCUS_PLATE, Some(theme::FOCUS_RIM), TAB_FOCUS_SCALE, false)
             }
         }
@@ -5913,13 +5852,9 @@ pub(crate) const DRAW_TAB_TRACK: bool = false;
 
 /// `#mainnav button { border-radius: 10px }` — the second comp's tab plates are rounded squares, and
 /// this is the radius the tracked strip draws them at (the season strip keeps its capsule).
-pub(crate) const TAB_PILL_RAD: f32 = 16.0;
+pub(crate) const TAB_PILL_RAD: f32 = crate::ui::theme::CORNER;
 /// `#mainnav button.is-focused { transform: scale(1.07) }`.
 const TAB_FOCUS_SCALE: f32 = 1.07;
-/// …and its `box-shadow: 0 6px 24px -6px rgba(170,92,195,.6)`, as one soft violet penumbra.
-const TAB_FOCUS_GLOW_BLUR: f32 = 24.0;
-const TAB_FOCUS_GLOW_DY: f32 = 6.0;
-const TAB_FOCUS_GLOW_A: f32 = 0.6;
 /// The y below which a screen's content is clear of the shared top chrome — the tab track's bottom
 /// edge ([`TOP_BAR_Y`] + the pill height + the track's inset). Exposed so a screen that lets art
 /// overflow UPWARD out of its layout band ([`crate::ui::hero_logo`]) can ASSERT its clearance in a
@@ -6446,7 +6381,7 @@ fn ink_on_plate(plate: [f32; 4]) -> [f32; 4] {
 }
 
 /// WCAG contrast ratio between two opaque colours, brighter over darker.
-fn contrast(a: [f32; 4], b: [f32; 4]) -> f32 {
+pub(super) fn contrast(a: [f32; 4], b: [f32; 4]) -> f32 {
     let (x, y) = (rel_luma(a), rel_luma(b));
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
@@ -7502,7 +7437,7 @@ impl ControlPalette {
     /// palette's own roles — this changes the LIT state only.
     pub fn lit() -> Self {
         // **2026-12-14: one focus face for the whole app.** The violet-everywhere pass (2026-11-10,
-        // "todos los botones #7373CB") made every control in Ajustes read as selected; the lavender
+        // "todos los botones #7373CB") made every control in Ajustes read as selected; the amber
         // plate replaces it, so this is now the default palette under its old name, kept so
         // callers that ask for "the chrome's lit tone" still compile to the shared face.
         let _ = IDLE_TINT;
@@ -7535,7 +7470,7 @@ impl ControlPalette {
         let keyed = |l: f32, scale: f32, alpha: f32| {
             oklab_to_srgb([l, ha * chroma * scale, hb * chroma * scale], alpha)
         };
-        // **The focused face is the lavender plate on every ground** (2026-12-14). It used to be
+        // **The focused face is the amber plate on every ground** (2026-12-14). It used to be
         // a near-white face tinted by the page's key (`CONTROL_FOCUS_FACE_L` 0.972), which the
         // owner rejected on sight ("no me gusta el blanco de fondo"). The ambient key still tints
         // the IDLE face, so a row at rest keeps belonging to its artwork; focus is one fixed,
@@ -7718,9 +7653,8 @@ fn control_rim(
 /// for a box that cannot carry the outline at all — the caller has already been handed the stadium
 /// radius, which is the design's own fallback.
 fn face_outline(r: Rect) -> Option<crate::ui::pill::Pill> {
-    (r.w > r.h + 0.5)
-        .then(|| crate::ui::pill::solve(r.w, r.h))
-        .flatten()
+    let _ = r;
+    None
 }
 
 /// **The BOX a control face is drawn in, which is not the frame it was laid out with.**
@@ -7733,11 +7667,7 @@ fn face_outline(r: Rect) -> Option<crate::ui::pill::Pill> {
 /// app's control sizes ([`crate::ui::pill`]'s note has the measurement). A DISC is returned
 /// untouched.
 fn face_box(r: Rect) -> Rect {
-    if r.w <= r.h + 0.5 {
-        return r;
-    }
-    let h = crate::ui::pill::box_h(r.h);
-    Rect::new(r.x, r.y - (h - r.h) * 0.5, r.w, h)
+    r
 }
 
 /// **THE FOCUS CAST** — the soft lift a control face takes once the remote is on it, and nothing it
@@ -7762,10 +7692,8 @@ fn control_cast(p: Painter, r: Rect, rad: f32) {
 /// choice without a GL context (nothing on the host draws a pixel).
 fn control_rim_spec(focused: bool, ground: ControlGround) -> ([f32; 4], f32, f32) {
     if focused && ground == ControlGround::Keyed {
-        // **The reference's focus edge is WHITE** (`.cb`/`.pill`/`.h` all state `#fff`), at the
-        // control-outline weight; the lavender rim it replaced was this morning's pass, which the
-        // owner's 2026-12-14 call puts behind the mockup.
-        return (theme::CONTROL_FOCUS_OUTLINE, 0.0, theme::CONTROL_FOCUS_W);
+        // The amber fill is the whole mark; an outline round it would say the same thing twice.
+        return (theme::FOCUS_RIM, 0.0, theme::CARD_SHEEN_W);
     }
     if ground == ControlGround::Unkeyed {
         if focused {
@@ -7804,14 +7732,10 @@ impl ControlStyle {
             spent,
         };
         match self {
-            // Over video focus keeps the idle film and marks itself with the pop and the
-            // white 60% ring — the mockup's hover effect is the small scale, not a white face
-            // (owner, 2026-12-16).
-            ControlStyle::Accent if ground == ControlGround::Unkeyed && focused => flat(
-                theme::CONTROL_IDLE_FILL_UNKEYED,
-                theme::CONTROL_IDLE_INK,
-                theme::CONTROL_SPENT_FILL,
-            ),
+            // One focus face on every ground: the label amber with its own ink.
+            ControlStyle::Accent if focused => {
+                flat(theme::FOCUS_PLATE, theme::FOCUS_INK, theme::CONTROL_SPENT_FILL)
+            }
             ControlStyle::Accent if ground == ControlGround::Unkeyed => flat(
                 // The idle face over video is the light film the unkeyed tokens describe; the
                 // violet tint it wore made every transport disc read as already selected.
@@ -7819,24 +7743,11 @@ impl ControlStyle {
                 theme::CONTROL_IDLE_INK,
                 theme::CONTROL_SPENT_FILL,
             ),
-            // **`.btn` focus is a small zoom, not a white repaint** (owner, 2026-12-16: "el hover
-            // de color blanco ... debería ser un pequeño zoom, no un cambio de color tan radical").
-            // The face stays the palette's idle one; the pop and the control edge say "here".
             ControlStyle::Accent => flat(palette.idle, theme::CONTROL_IDLE_INK, palette.spent),
             ControlStyle::Custom { fill, ink } => flat(fill, ink, theme::CONTROL_SPENT_FILL),
-            // **`.pill`: the border goes white and nothing else moves.** The pill's own fill is
-            // its resting one, which is why both grounds answer the idle face here; the white
-            // edge is drawn by `control_rim` from `focused`.
-            ControlStyle::Keyline if focused && ground == ControlGround::Keyed => flat(
-                theme::PILL_KEYLINE_BG,
-                theme::TEXT_HEADING,
-                theme::CONTROL_SPENT_FILL,
-            ),
-            ControlStyle::Keyline if focused => flat(
-                theme::PILL_KEYLINE_BG,
-                theme::TEXT_HEADING,
-                theme::CONTROL_SPENT_FILL,
-            ),
+            ControlStyle::Keyline if focused => {
+                flat(theme::FOCUS_PLATE, theme::FOCUS_INK, theme::CONTROL_SPENT_FILL)
+            }
             ControlStyle::Keyline => flat(
                 theme::PILL_KEYLINE_BG,
                 theme::TEXT_HEADING,
@@ -8077,9 +7988,8 @@ impl Button {
         // so the box carries the deficit and the ends come out at the frame's own height
         // (`face_box`). A stadium and a disc are returned untouched.
         let b = face_box(r);
-        let rad = b.h * 0.5;
+        let rad = theme::CORNER;
         if matches!(self.style, ControlStyle::Keyline) && !self.focused {
-            let rad = r.h * 0.5;
             // the knockout: stroke colour first, then the interior inset by it — the SDF has no
             // stroke-only mode (`keyline_chip`'s construction); `bg` here is
             // `colors()`'s translucent interior, not a repaint of the ground (there is none over
@@ -8145,7 +8055,7 @@ pub(crate) fn draw_control_face(
     ground: ControlGround,
 ) {
     let b = face_box(r);
-    let rad = b.h * 0.5;
+    let rad = theme::CORNER;
     if focused {
         control_cast(p, b, rad);
     }
@@ -8290,11 +8200,11 @@ pub(crate) fn badge(
     let ink = match style {
         BadgeStyle::Outlined { col, border, bg } => {
             let bw = 2.0f32;
-            p.rrect(r, 6.0, 6.0, border); // keyline
+            p.rrect(r, theme::CORNER, theme::CORNER, border); // keyline
             p.rrect(
                 Rect::new(r.x + bw, r.y + bw, r.w - 2.0 * bw, r.h - 2.0 * bw),
-                5.0,
-                5.0,
+                theme::CORNER - bw,
+                theme::CORNER - bw,
                 bg,
             );
             col
@@ -8302,12 +8212,11 @@ pub(crate) fn badge(
         BadgeStyle::Filled => {
             // Drawn as the shared OUTLINE tag since 2026-12-14 (see [`theme::BADGE_RIM`]); the
             // variant keeps its name so callers that ask for "a meta tag" are unchanged.
-            p.rring(r, 7.0, theme::BADGE_RIM_W, theme::BADGE_RIM);
+            p.rring(r, theme::CORNER, theme::BADGE_RIM_W, theme::BADGE_RIM);
             theme::TEXT_HEADING
         }
         BadgeStyle::OverArt => {
-            let rad = r.h * 0.5;
-            p.rrect(r, rad, rad, theme::CONTROL_IDLE_FILL);
+            p.rrect(r, theme::CORNER, theme::CORNER, theme::CONTROL_IDLE_FILL);
             theme::CONTROL_IDLE_INK
         }
     };

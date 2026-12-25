@@ -18,7 +18,7 @@ use crate::ui::Rect;
 use std::borrow::Cow;
 
 // The compact Library menu's existing corner geometry.
-const PANEL_RADIUS: f32 = 20.0;
+const PANEL_RADIUS: f32 = crate::ui::theme::CORNER;
 
 pub(crate) const SHAPE: [&str; 2] = [
     "LibraryMenu{arg:LibraryMenuArg,kind:u32,identities:[str],dependencies:[u8],rows:[{key:u32,table_index:i32}],table:TableViewMotion}",

@@ -452,7 +452,7 @@ impl Flow<'_> {
 /// established head face.
 fn head(f: &mut Flow, text: &str, x: f32, w: f32) {
     f.run(
-        &text.to_uppercase(),
+        text,
         x,
         w,
         HEAD_H,

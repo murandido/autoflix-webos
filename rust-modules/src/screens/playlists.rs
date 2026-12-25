@@ -59,7 +59,7 @@ const ART_RES: (std::os::raw::c_int, std::os::raw::c_int) = crate::ui::widgets::
 const STATUS_FRAME: Rect = Rect { x: MARGIN_X, y: 200.0, w: SCR_W - 2.0 * MARGIN_X, h: SCR_H - 200.0 - MARGIN_Y };
 /// The entries menu's panel corner — the same compact anchored-menu radius the item menu and the
 /// Library's sort/filter menus wear.
-const MENU_PANEL_RAD: f32 = 20.0;
+const MENU_PANEL_RAD: f32 = crate::ui::theme::CORNER;
 /// The entries menu's minimum panel width, the compact-menu floor.
 const MENU_MIN_W: f32 = 460.0;
 /// The rejected-write read-out's band, at the bottom of the entries list so the list stays on
@@ -801,7 +801,7 @@ impl PlaylistsScreen {
         let text = field.buffer.text();
         let caret = field.buffer.caret();
         let p = f.painter.alpha(f.page_alpha);
-        p.rect_rimmed(rect, 22.0, theme::SURFACE_PANEL, theme::SURFACE_PANEL, theme::CHROME_LIT, 0.0);
+        p.rect_rimmed(rect, theme::CORNER, theme::SURFACE_PANEL, theme::SURFACE_PANEL, theme::CHROME_LIT, 0.0);
         let blank = text.trim().is_empty();
         let ink = if blank { theme::TEXT_TERTIARY } else { theme::FIELD_EDITING_INK };
         let run = if blank {

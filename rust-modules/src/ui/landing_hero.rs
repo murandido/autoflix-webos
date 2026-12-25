@@ -2,90 +2,56 @@
 //! synopsis and action row. Keeping these pure lets the renderer, route narrative and legibility
 //! tests use one definition.
 
-use super::{consts::{SCR_H, SCR_W}, theme, widgets::{HERO_BASE_SCRIM_Y0, TOP_BAR_H}, Rect};
+use super::{consts::{SCR_H, SCR_W}, widgets::{HERO_BASE_SCRIM_Y0, TOP_BAR_H}, Rect};
 
-// ---- the Litefin hero CARD --------------------------------------------------------------------
+// ---- the hero LABEL ----------------------------------------------------------------------------
 //
-// The reference insets the billboard: a 1776x470 plate on the page's 72px margin, 40 below the
-// bar, its 22px corners carrying a 4px accent ring, with the photograph inside. Everything the
-// hero draws — the art, its atmospheric ramp, the copy block and the action row — is placed from
-// these four values, so the card and its contents cannot disagree about where it is.
+// The billboard is a tape label: the scene printed on its left, the amber block with everything
+// written about the title on its right. Every rect here is fixed, so an item with a short title
+// and one with a long title keep their buttons on the same line and a flip never moves them.
 
-/// Air between the shared bar's foot and the card's top edge.
+/// Air between the shared bar's foot and the label's top edge.
 pub(crate) const CARD_TOP_AIR: f32 = 40.0;
-/// The reference's own height.
 pub(crate) const CARD_H: f32 = 470.0;
-/// …and its corner radius.
-pub(crate) const CARD_RAD: f32 = 22.0;
-/// The ring the plate leaves around the art: `border: 4px solid var(--acc)`.
-pub(crate) const CARD_RING: f32 = 4.0;
-/// **The card's frame** — the one rect the plate, the art, the ramp and the hit tests share.
+/// The label's frame: the page's art margin on both sides.
 pub(crate) const CARD: Rect = Rect::new(
     super::consts::MARGIN_ART_X,
     TOP_BAR_H + CARD_TOP_AIR,
     SCR_W - 2.0 * super::consts::MARGIN_ART_X,
     CARD_H,
 );
-/// The art's rect: the card inside its ring, which is what makes the plate read as a ring.
-pub(crate) const CARD_INNER: Rect = Rect::new(
-    CARD.x + CARD_RING,
-    CARD.y + CARD_RING,
-    CARD.w - 2.0 * CARD_RING,
-    CARD.h - 2.0 * CARD_RING,
+/// How much of the label the scene takes: 16:9 at the label's height, so a backdrop is whole.
+pub(crate) const SCENE_W: f32 = 836.0;
+/// The scene, on the left.
+pub(crate) const SCENE: Rect = Rect::new(CARD.x, CARD.y, SCENE_W, CARD_H);
+/// The amber block, on the right.
+pub(crate) const BLOCK: Rect = Rect::new(CARD.x + SCENE_W, CARD.y, CARD.w - SCENE_W, CARD_H);
+/// The block's own margin.
+pub(crate) const BLOCK_PAD: f32 = 48.0;
+/// The column every line of the block shares.
+pub(crate) const BLOCK_X: f32 = BLOCK.x + BLOCK_PAD;
+pub(crate) const BLOCK_W: f32 = BLOCK.w - 2.0 * BLOCK_PAD;
+/// The head of the title.
+pub(crate) const TEXT_TOP: f32 = CARD.y + 36.0;
+/// One line of the title.
+pub(crate) const TITLE_LEAD: f32 = 58.0;
+/// The action row's control height, and the line it stands on.
+pub(crate) const ACTION_H: f32 = 64.0;
+pub(crate) const ACTION_Y: f32 = CARD.y + CARD_H - 36.0 - ACTION_H;
+/// The ruled fields, above the actions.
+pub(crate) const FIELDS: Rect = Rect::new(
+    BLOCK_X,
+    ACTION_Y - 28.0 - super::label_card::FIELDS_H,
+    BLOCK_W,
+    super::label_card::FIELDS_H,
 );
-/// Where the title band's head sits inside the card. The reference's own 82, and it is ALSO the
-/// clearance the compact rung's tallest paint needs: a square logo at that rung rises 67 above its
-/// band's head, so the band may not start any higher without the mark crossing the ring.
-pub(crate) const TITLE_INSET_TOP: f32 = 82.0;
-
-/// **The hero text block's HEAD - the top edge of the title band, and the owner's "título y
-/// sinopsis arriba" (2026-11-10).**
-///
-/// It is not a taste number: it is the highest line a hero title can be placed on, and the term
-/// that binds it is the CLEARLOGO's own spill. A logo is placed by its band's FOOT and paints
-/// UPWARD out of it (`hero_logo`'s layout-vs-paint rule), up to
-/// [`theme::logo::HERO_H_MAX`] tall against the band's [`theme::logo::HERO_H_MIN`] - so the band's
-/// foot may not rise above the top chrome by more than that difference. Below that line a square
-/// emblem would paint over the tab track, which is one of the three things LG's overscan item #2
-/// names.
-///
-/// The block used to be bottom-anchored at 692, which put the title at 390 with the whole upper
-/// third of the panel empty and the shelves paying for it. Anchoring it here moves the title up
-/// 112px and the first shelf with it.
-pub(crate) const TEXT_TOP: f32 = CARD.y + TITLE_INSET_TOP;
-/// The copy column's width. Wide enough for a three-line blurb at the hero's rung, and it stops
-/// well short of the panel's centre so the artwork keeps its side.
+/// The width a page's narrative column keeps (the route screen's, too).
 pub(crate) const COL_W: f32 = 660.0;
-
-/// **The billboard's blurb runs the whole measure** (the owner, 2026-11-12: "en el hero la
-/// descripción aparece cortada, debería ocupar todo el ancho de la pantalla").
-///
-/// The TITLE and the identity line keep [`COL_W`]: a logo band and one line of facts belong on the
-/// artwork's left, and the picture's own side is theirs. The blurb does not, because it is the one
-/// run whose job is to be READ, and at 660 it elided a summary it could have shown. At the page's
-/// measure a long summary fits in two lines instead of eliding at three narrow ones, and the block
-/// it occupies is shorter, which moves the action row UP rather than down.
-///
-/// It is paid for in scrim, not in ink: past the wedge's reach the blurb is read through
-/// [`crate::ui::widgets::hero_text_band`], the same trade the detail hero made for its copy column.
-/// **1180 since the hero became a card** (Litefin): the reference caps the blurb at
-/// `max-width: 1180px` so a long summary stays a paragraph beside the picture rather than running
-/// to the plate's right edge. Wider than [`COL_W`], which is what it was for: the blurb is still
-/// the one run that gets more room than the title's column.
-pub(crate) const SYN_W: f32 = 1180.0;
 pub(crate) const KNEE_Y: f32 = 0.65 * SCR_H;
 pub(crate) const MID_WEIGHT: f32 = 0.55;
 /// How much a bound preview multiplies the hero scrim curve. The shape stays the wedge, the
 /// bottom ramp and the feathered corner. 1.35 is the video-bound row the legibility table grades.
 pub(crate) const PREVIEW_FIELD: f32 = 1.35;
-
-/// The block's measured BOTTOM: its head plus the three rows it stacks and the rungs between them
-/// (`MD` inside the identity group, `SM` before the blurb). The action row hangs off this by
-/// [`theme::space::LG`] - the ladder's step from information to action - and it is a function
-/// rather than a constant because the blurb's height is measured, not quoted.
-pub(crate) fn stack_bottom(title_h: f32, meta_h: f32, synopsis_h: f32) -> f32 {
-    TEXT_TOP + title_h + theme::space::MD + meta_h + theme::space::SM + synopsis_h
-}
 
 pub(crate) fn base_scrim_bottom_a(hero_a: f32) -> f32 { 0.30 + 0.64 * hero_a.clamp(0.0, 1.0) }
 
@@ -151,67 +117,26 @@ pub(crate) fn library_card(i: usize) -> Rect {
     )
 }
 
-/// **The card's atmospheric ramp** — the same ink and the same shape as the billboard's, expressed
-/// against the CARD's foot instead of the panel's. Inside a 470px plate the panel-wide stops would
-/// put the knee at `0.65 * 1080 = 702`, i.e. 80px BELOW the card, and the ramp would be a flat
-/// wash from top to bottom: the copy would lose the feathering that makes it readable over art.
-pub(crate) fn card_scrim_ramp(hero_a: f32) -> [f32; 4] {
-    let foot = base_scrim_bottom_a(hero_a);
-    let knee = CARD.y + 0.62 * CARD_H;
-    [CARD.y + 0.22 * CARD_H, knee, foot * MID_WEIGHT, foot]
-}
-
-/// [`base_scrim_a`]'s curve, against the card's stops.
-pub(crate) fn card_scrim_a(y: f32, hero_a: f32) -> f32 {
-    let [y0, knee, mid, foot] = card_scrim_ramp(hero_a);
-    if y <= y0 {
-        0.0
-    } else if y < knee {
-        mid * (y - y0) / (knee - y0)
-    } else {
-        mid + (foot - mid) * ((y - knee) / (CARD.y + CARD_H - knee)).clamp(0.0, 1.0)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The head is exactly the clearance the tallest logo needs, so the band cannot drift into the
-    /// tab track - and the text's own cap top lands UNDER the wedge's knee, which is what lets
-    /// `hero_scrim_a` grade it as a function of x alone.
-    /// **The card is the frame the block lives in**, and this pins the three facts that make it
-    /// fit: the plate sits on the page's margin under the bar, the copy's head is the reference's
-    /// 82px inset, and the stack's own foot keeps 40px clear of the plate's bottom edge.
     #[test]
-    fn the_card_frames_the_block_and_the_stack_fits_inside_it() {
-        assert_eq!(TEXT_TOP, CARD.y + TITLE_INSET_TOP);
+    fn the_scene_and_the_block_tile_the_label() {
+        assert_eq!(SCENE.x, CARD.x);
+        assert_eq!(SCENE.x + SCENE.w, BLOCK.x);
+        assert_eq!(BLOCK.x + BLOCK.w, CARD.x + CARD.w);
+        assert!((SCENE.w / SCENE.h - 16.0 / 9.0).abs() < 0.01, "a backdrop is not cropped");
         assert!(CARD.y > crate::ui::widgets::TOP_BAR_BOTTOM);
-        assert_eq!(CARD.w, SCR_W - 2.0 * crate::ui::consts::MARGIN_ART_X);
-        assert_eq!(CARD_INNER.w, CARD.w - 2.0 * CARD_RING);
-        // the reference's own block: a compact title band, one meta line, three lines of blurb
-        // and the 64px action row.
-        let band = crate::ui::hero_logo::band_h(crate::ui::hero_logo::LogoRung::Compact);
-        let block = TEXT_TOP + band + theme::space::MD + 34.0 + theme::space::SM
-            + 3.0 * crate::ui::HERO_SYN_LEAD + theme::space::LG + 64.0;
-        assert!(
-            block <= CARD.y + CARD_H - 40.0,
-            "the block's foot {block} must keep clear of the card's foot {}",
-            CARD.y + CARD_H - 40.0
-        );
-        // …and the ramp's knee is inside the card, which is the reason it is card-relative.
-        assert!(card_scrim_ramp(1.0)[1] < CARD.y + CARD_H);
-        assert_eq!(card_scrim_a(CARD.y, 1.0), 0.0);
-        assert!(card_scrim_a(CARD.y + CARD_H, 1.0) > 0.5);
     }
 
+    /// Two lines of title and the line under it end above the ruled fields.
     #[test]
-    fn the_stack_bottom_adds_the_three_rows_and_their_rungs() {
-        let (t, m, s) = (120.0, 34.0, 108.0);
-        assert_eq!(
-            stack_bottom(t, m, s),
-            TEXT_TOP + t + theme::space::MD + m + theme::space::SM + s
-        );
+    fn the_tallest_copy_ends_above_the_fields() {
+        let copy = TEXT_TOP + 2.0 * TITLE_LEAD + super::super::theme::space::XS + 32.0;
+        assert!(copy <= FIELDS.y, "{copy} against {}", FIELDS.y);
+        assert!(FIELDS.y + FIELDS.h < ACTION_Y);
+        assert!(ACTION_Y + ACTION_H < CARD.y + CARD_H);
     }
 
     #[test]
