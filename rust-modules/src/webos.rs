@@ -1335,7 +1335,7 @@ pub(crate) mod ls2 {
 /// lifecycle registration - the `registerApp` method of the same service - as
 ///
 /// ```text
-/// {"event":"relaunch","reason":"undefined","appId":"com.butaca.debug",
+/// {"event":"relaunch","reason":"undefined","appId":"com.autoflix.debug",
 ///  "parameters":{"jellyfinItemId":"..."},"returnValue":true}
 /// ```
 ///
@@ -1362,7 +1362,7 @@ pub(crate) mod ls2 {
 /// (`NativeContainer.cpp`): OSS sam hands the app an `LS2_NAME` env var of `appId-N`, and upstream's
 /// comment says the app registers "its name" from it. This TV's sam (webOS 5.5) passes `APPID`
 /// instead - measured in the process environment - and no name at all is held on the hub while the
-/// app runs: `ls-monitor -i` answers "Service 'com.butaca.debug' is not registered at hub", the
+/// app runs: `ls-monitor -i` answers "Service 'com.autoflix.debug' is not registered at hub", the
 /// app's role file allows exactly that name, and `luna-send -a <app id>` gets `event: registered`
 /// from a root shell at the same moment. So the shape that works is to claim the app id as the
 /// connection's own service name: [`super::ls2::register_as_app_service`]. The annotation route is
@@ -1387,7 +1387,7 @@ pub(crate) mod ls2 {
 ///   platform shows your app full screen" (`false`) and "you handle the relaunch yourself" (`true`),
 ///   and `luna-sysmgr`'s `IpcClientHost::relaunch()` sends the window IPC only when it is set. On
 ///   this set the flag is `false` and the `relaunch` EVENT still arrives on a subscription, while
-///   `getForegroundAppInfo` answered `com.butaca.debug` right after the launch, so SAM is bringing
+///   `getForegroundAppInfo` answered `com.autoflix.debug` right after the launch, so SAM is bringing
 ///   the window forward for us. The flag stays exactly as upstream wrote it.
 ///
 /// # Shape
@@ -1580,10 +1580,10 @@ pub(crate) mod lifecycle {
         use super::*;
 
         /// The payload the set actually delivered (2026-10-18), verbatim: the subscription was held
-        /// by `luna-send -a com.butaca.debug`, a `launch` with the launcher's params followed, and
+        /// by `luna-send -a com.autoflix.debug`, a `launch` with the launcher's params followed, and
         /// this is what came back on it. The parser has to survive the platform's own formatting,
         /// so the fixture is the platform's own bytes.
-        const MEASURED_RELAUNCH: &str = r#"{"event":"relaunch","reason":"undefined","appId":"com.butaca.debug","parameters":{"jellyfinItemId":"PROBE71A"},"returnValue":true}"#;
+        const MEASURED_RELAUNCH: &str = r#"{"event":"relaunch","reason":"undefined","appId":"com.autoflix.debug","parameters":{"jellyfinItemId":"PROBE71A"},"returnValue":true}"#;
 
         /// The first reply of the same subscription, also measured.
         const MEASURED_REGISTERED: &str = r#"{"event":"registered","returnValue":true}"#;

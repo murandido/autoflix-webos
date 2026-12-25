@@ -1173,7 +1173,7 @@ mod tests {
         let offered: Vec<usize> = (0..subs.len()).collect();
         let names = TrackNames::new();
         let mut out = Vec::new();
-        for language in [Preference::En, Preference::Es, Preference::Be] {
+        for language in [Preference::En, Preference::Es, Preference::Be, Preference::Pt] {
             let _guard = language_on_this_thread_for_test(language);
             let (sections, _) =
                 sub_layout(&subs, &offered, &names, &["rus"], 1, true, -30_000, SubtitleTone::LightGrey);
@@ -2035,7 +2035,7 @@ mod enhancement_menu_tests {
     #[test]
     fn enh_locale_values_never_name_the_paid_tier() {
         use crate::i18n::{language_on_this_thread_for_test, Preference};
-        for language in [Preference::En, Preference::Es, Preference::Be] {
+        for language in [Preference::En, Preference::Es, Preference::Be, Preference::Pt] {
             let _guard = language_on_this_thread_for_test(language);
             for value in [
                 crate::i18n::msg::widgets_tracks_boost_dialog(),
@@ -2061,7 +2061,7 @@ mod enhancement_menu_tests {
         use crate::fontcov::advances::{ShippedMeasure, HEADROOM};
         use crate::i18n::{language_on_this_thread_for_test, Preference};
         let mut out = Vec::new();
-        for language in [Preference::En, Preference::Es, Preference::Be] {
+        for language in [Preference::En, Preference::Es, Preference::Be, Preference::Pt] {
             let _g = crate::testlock::serial();
             let _guard = language_on_this_thread_for_test(language);
             let (menu, ps) = audio_tab(EnhTestFixture {
@@ -2243,6 +2243,7 @@ mod localized_offset_tests {
             (Preference::En, "en-US", "-0.1 s", "+1.3 s"),
             (Preference::Es, "es-ES", "-0,1 s", "+1,3 s"),
             (Preference::Be, "be-BY", "-0,1 с", "+1,3 с"),
+            (Preference::Pt, "pt-BR", "-0,1 s", "+1,3 s"),
         ] {
             let locale = LocaleContext::resolve(preference, None, Some(region), None, None);
             assert_eq!(crate::ui::timing_capsule::offset_seconds_in(-100, true, &locale), negative);

@@ -214,7 +214,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           ipk="butaca-v${LABEL}.ipk"
-          cp raw/com.butaca.nightly_*_arm.ipk "dist/$ipk"
+          cp raw/com.autoflix.nightly_*_arm.ipk "dist/$ipk"
           ( cd dist && sha256sum "$ipk" > nightly.sha256 )
           # The LGPL corresponding source for the bundled FFmpeg — required here for the same
           # reason as a stable release: this package redistributes FFmpeg, so it owes the source
@@ -256,7 +256,7 @@ jobs:
           gh release create "$TAG" \
             "dist/$IPK" dist/nightly.sha256 dist/ffmpeg-*.tar.xz dist/build-ffmpeg.sh dist/butaca-source-*.tar.gz* \
             --target "$SHA" \
-            --title "Butaca $LABEL" \
+            --title "Autoflix $LABEL" \
             --prerelease \
             --latest=false \
             --notes-file "$RUNNER_TEMP/notes.md"

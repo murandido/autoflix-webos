@@ -2,11 +2,11 @@
 """Which install a package is for — a transform from the tracked descriptors to a flavour's.
 
 Three builds of this app live on one television: `stable` is what users install
-(`com.butaca` — the id in every release, every manifest and the webosbrew channel listing),
-`debug` is the day-to-day developer build beside it (`com.butaca.debug`), with its own
-launcher tile, its own sign-in and its own `/tmp` root, and `nightly` (`com.butaca.nightly`)
+(`com.autoflix` — the id in every release, every manifest and the webosbrew channel listing),
+`debug` is the day-to-day developer build beside it (`com.autoflix.debug`), with its own
+launcher tile, its own sign-in and its own `/tmp` root, and `nightly` (`com.autoflix.nightly`)
 is a third install beside both — always a `RELEASE=1` build (no dev triggers, ever), with its own
-tile ("Butaca Nightly"), its own sign-in and its own `/tmp` root, that additionally carries a
+tile ("Autoflix Nightly"), its own sign-in and its own `/tmp` root, that additionally carries a
 PACKAGE version ahead of the tracked one (see `appinfo_for`'s nightly arm) and a dated REPORTED
 version (`rust-modules/build.rs::emit_version`'s `BUTACA_CHANNEL=nightly` arm). The Makefile's FLAVOR
 block is the account of why; this file is the part that has to be identical in three places at
@@ -63,7 +63,7 @@ def _release_line_content() -> "str | None":
 
 
 def app_id(flavor: str) -> str:
-    """`com.butaca` for stable, `com.butaca.<flavour>` otherwise."""
+    """`com.autoflix` for stable, `com.autoflix.<flavour>` otherwise."""
     if flavor not in FLAVORS:
         raise SystemExit(f"unknown flavour {flavor!r} — one of: {', '.join(FLAVORS)}")
     return next(identity["app_id"] for identity in INSTALL_IDENTITIES
@@ -83,10 +83,10 @@ def appinfo_for(flavor: str) -> dict:
     if flavor == "stable":
         return a
     a["id"] = app_id(flavor)
-    # The launcher shows this under the tile. Two tiles reading `Butaca` would be a coin flip
+    # The launcher shows this under the tile. Two tiles reading `Autoflix` would be a coin flip
     # every time, and the badged icon only helps someone who is looking at the artwork rather than
     # at a list — `dev/listApps` and SAM's own dialogs show the title, not the icon. Nightly's own
-    # title is a product decision ("Butaca Nightly", capitalised) rather than the bare lowercase
+    # title is a product decision ("Autoflix Nightly", capitalised) rather than the bare lowercase
     # suffix debug uses, so it is spelled out rather than titlecased generically.
     suffix = "Nightly" if flavor == "nightly" else flavor
     a["title"] = f"{a['title']} {suffix}"

@@ -29,8 +29,8 @@
 # make uninstall— remove this flavour from the TV (refuses the stable id)
 #
 # FLAVOR selects WHICH INSTALL every TV-facing target talks to: `debug` (the default —
-# com.butaca.debug, its own tile, its own sign-in, its own /tmp root) or `stable`
-# (com.butaca, the app users install). See the FLAVOR block below for why the default is the
+# com.autoflix.debug, its own tile, its own sign-in, its own /tmp root) or `stable`
+# (com.autoflix, the app users install). See the FLAVOR block below for why the default is the
 # developer one. A flavour must be `make FLAVOR=… install`ed once before `deploy` can reach it.
 #
 # RELEASE=1 drops BOTH default cargo features: `devtools` (the on-screen counter) and
@@ -83,10 +83,10 @@ tv-lock-require:
 
 # --- WHICH INSTALL: the FLAVOR axis --------------------------------------------------------
 #
-# Three builds live on one television: `stable` is the app users get (`com.butaca`, the id
+# Three builds live on one television: `stable` is the app users get (`com.autoflix`, the id
 # in every release, manifest and channel listing); `debug` is the day-to-day developer build
-# beside it (`com.butaca.debug`) with its own launcher tile, its own sign-in and its own
-# runtime files; `nightly` (`com.butaca.nightly`) is a third install beside both — same
+# beside it (`com.autoflix.debug`) with its own launcher tile, its own sign-in and its own
+# runtime files; `nightly` (`com.autoflix.nightly`) is a third install beside both — same
 # per-flavour shape (own tile, own sign-in, own runtime root) but ALWAYS a RELEASE=1 build (see
 # `release-guard` below), with its own bumped package version and a dated reported version
 # (`rust-modules/build.rs::emit_version`'s `BUTACA_CHANNEL=nightly` arm). webOS keys everything — the
@@ -108,7 +108,7 @@ tv-lock-require:
 # is watching.
 #
 # The whitelist is not decoration. `make FLAVOR=stabel deploy` would otherwise mint a third
-# registered app called `com.butaca.stabel` on the television (LG's id charset accepts it,
+# registered app called `com.autoflix.stabel` on the television (LG's id charset accepts it,
 # so nothing downstream objects) and the symptom is a mystery tile on a TV rather than a message on
 # a terminal. `$(error)` at parse time costs one line.
 FLAVORS     := $(shell python3 ci/flavor.py --list)
@@ -119,7 +119,7 @@ $(if $(filter $(FLAVOR),$(FLAVORS)),,$(error unknown FLAVOR "$(FLAVOR)" — one 
 # The id users get. Also `paths::STABLE_APP_ID` in the Rust half and `STABLE_ID` in ci/flavor.py —
 # three copies of one string, each in a language that cannot see the others, and ci/flavor.py's
 # selftest is what keeps them in step.
-APPID_STABLE = com.butaca
+APPID_STABLE = com.autoflix
 APPID        = $(if $(filter stable,$(FLAVOR)),$(APPID_STABLE),$(APPID_STABLE).$(FLAVOR))
 APPDIR       = /media/developer/apps/usr/palm/applications/$(APPID)
 
@@ -1384,7 +1384,7 @@ ipk: pkg/butaca pkg/butaca-storage $(APPINFO) release-guard
 
 # THE STABLE INSTALL IS ALWAYS A RELEASE BUILD, and that is a gate rather than a habit.
 #
-# `com.butaca` is the id users get. A dev-featured binary under it carries the whole
+# `com.autoflix` is the id users get. A dev-featured binary under it carries the whole
 # `/tmp` trigger surface, the world-writable `butaca-remote` FIFO and the `:8910` capture
 # listener — the exact surface the `cut-release` skill's §2 exists to keep out of a shipped
 # artifact, seen from the other side. Before the flavour split this could only happen by
@@ -1396,7 +1396,7 @@ ipk: pkg/butaca pkg/butaca-storage $(APPINFO) release-guard
 # deleted rather than respected.
 # A LAB BUILD IS NEVER THE STABLE ID, and it never ships without its session file.
 #
-# Both halves are the same argument as `release-guard`'s, one feature along. `com.butaca` is
+# Both halves are the same argument as `release-guard`'s, one feature along. `com.autoflix` is
 # the id users install; a lab-featured binary under it carries an upload endpoint and a bearer
 # secret, which is the one thing in this repository that must never reach a stranger's television.
 # And a LAB build with no `pkg/lab.json` is inert — it boots, logs `lab: INERT`, and answers the

@@ -734,7 +734,7 @@ mod tests {
     /// silently drifting one screen away from every other.
     #[test]
     fn the_more_mark_is_uppercase_in_supported_locales() {
-        for preference in [crate::i18n::Preference::En, crate::i18n::Preference::Es, crate::i18n::Preference::Be] {
+        for preference in [crate::i18n::Preference::En, crate::i18n::Preference::Es, crate::i18n::Preference::Be, crate::i18n::Preference::Pt] {
         let locale = crate::i18n::LocaleContext::resolve(preference, None, None, None, None);
         let s = crate::i18n::msg::browse_action_more_in(&locale);
         assert_eq!(

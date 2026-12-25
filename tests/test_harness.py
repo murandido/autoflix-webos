@@ -813,7 +813,7 @@ class ReplayFixtures(unittest.TestCase):
 
 class TeardownProcessTable(unittest.TestCase):
     def test_non_utf8_argv_cannot_hide_or_crash_a_run_stream_pid(self):
-        marker = "/tmp/com.butaca.debug/butaca-events.log"
+        marker = "/tmp/com.autoflix.debug/butaca-events.log"
         raw = b"431 ssh " + marker.encode("ascii") + b" \xdflegacy\n"
         fake = mock.Mock(return_value=subprocess.CompletedProcess([], 0, stdout=raw))
         with mock.patch.object(run, "RUN_STREAM_MARK", marker):
@@ -1716,12 +1716,12 @@ class ResolutionSpike(unittest.TestCase):
 
     def test_apply_triggers_removes_a_stale_trace_before_arming(self):
         saved = run.RUNDIR
-        run.RUNDIR = "/tmp/com.butaca.debug"
+        run.RUNDIR = "/tmp/com.autoflix.debug"
         try:
             with mock.patch.object(run, "ssh") as ssh:
                 run.apply_triggers("192.0.2.20", [("butaca-gstlog", "GST_EVENT:6")])
             command = ssh.call_args.args[1]
-            self.assertIn("rm -f /tmp/com.butaca.debug/butaca-gst.log", command)
+            self.assertIn("rm -f /tmp/com.autoflix.debug/butaca-gst.log", command)
             self.assertIn("butaca-gstlog", command)
         finally:
             run.RUNDIR = saved

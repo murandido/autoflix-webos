@@ -1,17 +1,17 @@
 [
   {
     "name": "stable",
-    "app_id": "com.butaca",
+    "app_id": "com.autoflix",
     "object_id": "btcstate.stable"
   },
   {
     "name": "debug",
-    "app_id": "com.butaca.debug",
+    "app_id": "com.autoflix.debug",
     "object_id": "btcstate.debug"
   },
   {
     "name": "nightly",
-    "app_id": "com.butaca.nightly",
+    "app_id": "com.autoflix.nightly",
     "object_id": "btcstate.night"
   }
 ]

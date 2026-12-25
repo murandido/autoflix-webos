@@ -15,7 +15,7 @@ use crate::i18n::{language_on_this_thread_for_test, msg, Preference};
 use crate::ui::route_screen::RouteLayout;
 use crate::ui::table::{Row, Section, TableView};
 
-const LANGUAGES: [Preference; 3] = [Preference::En, Preference::Es, Preference::Be];
+const LANGUAGES: [Preference; 4] = [Preference::En, Preference::Es, Preference::Be, Preference::Pt];
 
 /// Every row of `table` whose title or sub-line would be elided at the Settings column's width.
 fn overflowing(page: &str, table: &TableView, out: &mut Vec<String>) {

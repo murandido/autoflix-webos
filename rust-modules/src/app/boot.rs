@@ -581,7 +581,7 @@ mod deeplink_tests {
     fn sams_envelope_nests_the_id_under_parameters() {
         // The shape argv[1] actually carries on device (measured 2026-10-09): the launcher's
         // params arrive nested under "parameters", beside event/reason/appId/interfaceMethod.
-        let envelope = "{\"event\":\"launch\",\"reason\":\"undefined\",\"appId\":\"com.butaca.debug\",\"interfaceVersion\":2,\"parameters\":{\"jellyfinItemId\":\"f7e357\"},\"interfaceMethod\":\"registerApp\"}";
+        let envelope = "{\"event\":\"launch\",\"reason\":\"undefined\",\"appId\":\"com.autoflix.debug\",\"interfaceVersion\":2,\"parameters\":{\"jellyfinItemId\":\"f7e357\"},\"interfaceMethod\":\"registerApp\"}";
         assert_eq!(deeplink_item_id(envelope).as_deref(), Some("f7e357"));
         // Nested beats nothing; a top-level id still wins when both exist.
         assert_eq!(
@@ -778,7 +778,7 @@ pub(crate) unsafe fn construct(
     // the first thing a desktop shows, so the two builds spell it differently: the device keeps
     // the process-shaped name every log, `pidof` recipe and skill already uses.
     #[cfg(feature = "hostsim")]
-    let title = c"Butaca";
+    let title = c"Autoflix";
     #[cfg(not(feature = "hostsim"))]
     let title = c"butaca";
     log(&format!("boot: creating window {ww_req}x{wh_req} flags=0x{SDL_WINDOW_FLAGS:x}"));

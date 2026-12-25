@@ -261,16 +261,16 @@ mod tests {
 
     #[test]
     fn nightly_app_identity() {
-        assert_eq!(app_identity(Path::new("/media/developer/apps/usr/palm/services/com.butaca.nightly.storage/butaca-storage")), Ok("com.butaca.nightly"));
+        assert_eq!(app_identity(Path::new("/media/developer/apps/usr/palm/services/com.autoflix.nightly.storage/butaca-storage")), Ok("com.autoflix.nightly"));
     }
 
     #[test]
     fn rejects_foreign_or_malformed_install_paths() {
         for path in [
-            "/usr/palm/services/com.butaca.typo.storage/butaca-storage",
-            "/usr/palm/services/com.butaca.nightly/butaca-storage",
-            "/usr/palm/applications/com.butaca.nightly.storage/butaca-storage",
-            "/usr/palm/services/com.butaca.nightly.storage/other",
+            "/usr/palm/services/com.autoflix.typo.storage/butaca-storage",
+            "/usr/palm/services/com.autoflix.nightly/butaca-storage",
+            "/usr/palm/applications/com.autoflix.nightly.storage/butaca-storage",
+            "/usr/palm/services/com.autoflix.nightly.storage/other",
             "butaca-storage",
         ] {
             assert_eq!(app_identity(Path::new(path)), Err(ErrorCode::Invalid));

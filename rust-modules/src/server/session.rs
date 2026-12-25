@@ -144,7 +144,7 @@ pub fn current_gen() -> u32 {
 /// every boot, with a fresh client identifier each time.
 ///
 /// The first entry is still deliberately OUTSIDE the app install dir: appinstalld replaces
-/// `applications/com.butaca/` wholesale on every ipk (re)install, which silently signed the
+/// `applications/com.autoflix/` wholesale on every ipk (re)install, which silently signed the
 /// user out when the file lived there.
 #[cfg(not(test))]
 fn auth_paths() -> Vec<std::path::PathBuf> {

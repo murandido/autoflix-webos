@@ -1,7 +1,8 @@
 # Third-party notices
 
-This file accompanies the **Butaca** application package (`com.butaca`), an unofficial
-native Jellyfin client for LG webOS 4.x televisions. Butaca itself is Copyright (c) 2026 Gleb
+This file accompanies the **Autoflix** application package (`com.autoflix`), an unofficial
+native Jellyfin client for LG webOS 4.x televisions, modified from Butaca
+(<https://github.com/gnacho/butaca>). Butaca itself is Copyright (c) 2026 Gleb
 Linnik and is distributed under GPL-3.0-or-later (see `LICENSE`; the brand reservation and the
 non-affiliation statements are in `TRADEMARKS.md`, alongside it in both the repository and this
 package).

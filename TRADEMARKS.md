@@ -9,20 +9,12 @@ is stated in `LICENSING.md`; this trademark guidance remains separate.
 
 ## Trademarks and brand assets
 
-The name **Butaca** and the Butaca logo and splash artwork — `assets/logo-master.png`,
-`assets/splash-master.png`, and the `pkg/icon*.png` / `pkg/largeIcon.png` / `pkg/splash.png` cut
-from them — identify this project. They are **not** licensed for use as the identity of a derived
-or redistributed work.
+This is **Autoflix**, a modified version of [Butaca](https://github.com/gnacho/butaca). It carries its
+own name, icon and splash artwork so that users can tell the two apart, as the Butaca project asks of
+forks. It is not produced or endorsed by the Butaca project, whose name and logo belong to it.
 
-You may fork and redistribute this software under the GPL-3.0-or-later terms; please do so under your own name
-and mark, so that users can tell the two apart. This is the usual reservation made by projects that
-ship an identity along with their code, and it restricts nothing else.
-
-This reservation rests on **trademark** — on the marks identifying the origin of this application —
-and is deliberately not framed as a copyright claim. The master images were produced with a
-generative image model, and the extent of copyright in such output is unsettled and, in some
-jurisdictions, nil. That affects a copyright claim; it does not affect the marks, whose protection
-comes from use in commerce rather than from authorship.
+The name Butaca remains in internal identifiers (the binary, log files, environment variables) and in
+documentation inherited from that project, where it describes origin and nothing more.
 
 ## Third-party components
 

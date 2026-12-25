@@ -346,7 +346,7 @@
     "description": "panel forced_playback"
   },
   "widgets.panel.jail": {
-    "value": "this install's sandbox blocks access to /dev/rtkmem; Butaca can offer a confirmed repair through rooted Homebrew Channel access",
+    "value": "this install's sandbox blocks access to /dev/rtkmem; Autoflix can offer a confirmed repair through rooted Homebrew Channel access",
     "description": "panel jail"
   },
   "widgets.panel.load_timeout": {
@@ -600,7 +600,7 @@
     "description": "repair action"
   },
   "widgets.repair.body": {
-    "value": "Use Homebrew Channel’s root access to update Butaca’s sandbox with LG’s native profile. This requires a rooted TV. Close and reopen Butaca afterward.",
+    "value": "Use Homebrew Channel’s root access to update Autoflix’s sandbox with LG’s native profile. This requires a rooted TV. Close and reopen Autoflix afterward.",
     "description": "repair body"
   },
   "widgets.repair.command_failed": {
@@ -624,11 +624,11 @@
     "description": "repair not_root"
   },
   "widgets.repair.question": {
-    "value": "Repair Butaca’s sandbox?",
+    "value": "Repair Autoflix’s sandbox?",
     "description": "repair question"
   },
   "widgets.repair.reopen": {
-    "value": "Close and reopen Butaca before playing video.",
+    "value": "Close and reopen Autoflix before playing video.",
     "description": "repair reopen"
   },
   "widgets.repair.running": {
@@ -636,7 +636,7 @@
     "description": "repair running"
   },
   "widgets.repair.start_failed": {
-    "value": "Could not start the repair. Close and reopen Butaca to try again.",
+    "value": "Could not start the repair. Close and reopen Autoflix to try again.",
     "description": "repair start_failed"
   },
   "widgets.repair.timeout": {

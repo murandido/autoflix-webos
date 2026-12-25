@@ -1213,7 +1213,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
             // shared Back disc is a one-click door to it: `Activate(HEADER_CRUMB)` on the item
             // page runs `ContentReq::Back`, which pops the page. Reported from the couch on
             // 2026-11-09 and unreproducible afterwards. The run it happened in had already
-            // rotated out of `/media/developer/com.butaca.debug-logs/`, so the question "was a
+            // rotated out of `/media/developer/com.autoflix.debug-logs/`, so the question "was a
             // click sent?" is exactly the one this line exists to answer next time. Same forensic
             // shape as the key line above, and the same reason: a report with no line in it cannot
             // be diagnosed.

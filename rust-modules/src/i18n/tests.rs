@@ -27,6 +27,13 @@ fn locale_resolution_separates_language_from_formatting() {
             .language(),
         Language::Be
     );
+    for tag in ["pt-BR", "pt_BR.UTF-8", "pt-PT", "pt"] {
+        assert_eq!(
+            LocaleContext::resolve(Preference::System, Some(tag), None, None, None).language(),
+            Language::Pt,
+            "{tag}"
+        );
+    }
     for tag in ["fr-FR", "be-Latn", "garbage\r\nheader", "C"] {
         assert_eq!(
             LocaleContext::resolve(Preference::System, Some(tag), None, None, None).language(),
@@ -53,6 +60,11 @@ fn plural_rules_follow_the_message_language() {
     assert_eq!(es.plural(1), PluralCategory::One);
     assert_eq!(es.plural(2), PluralCategory::Other);
     assert_eq!(es.plural(1_000_000), PluralCategory::Many);
+    let pt = LocaleContext::resolve(Preference::Pt, None, None, None, None);
+    assert_eq!(pt.plural(0), PluralCategory::One);
+    assert_eq!(pt.plural(1), PluralCategory::One);
+    assert_eq!(pt.plural(2), PluralCategory::Other);
+    assert_eq!(pt.plural(1_000_000), PluralCategory::Many);
 }
 
 #[test]

@@ -501,9 +501,9 @@ mod private_log_tests {
         }
 
         let mut sink = Sink::default();
-        write_log_line(&mut sink, "install: id=com.butaca.debug").unwrap();
+        write_log_line(&mut sink, "install: id=com.autoflix.debug").unwrap();
         assert_eq!(sink.calls, 1);
-        assert_eq!(sink.bytes, b"install: id=com.butaca.debug\n");
+        assert_eq!(sink.bytes, b"install: id=com.autoflix.debug\n");
     }
 }
 

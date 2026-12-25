@@ -403,7 +403,7 @@ mod tests {
         use crate::i18n::{LocaleContext, Preference};
         use crate::ui::machine::Measure;
         let mut out = Vec::new();
-        for (language, region) in [(Preference::En, "en-US"), (Preference::Es, "es-ES"), (Preference::Be, "be-BY")] {
+        for (language, region) in [(Preference::En, "en-US"), (Preference::Es, "es-ES"), (Preference::Be, "be-BY"), (Preference::Pt, "pt-BR")] {
             let locale = LocaleContext::resolve(language, None, Some(region), None, None);
             for ms in [-30_000, 30_000, 0] {
                 let t = text_in(ms, &locale);

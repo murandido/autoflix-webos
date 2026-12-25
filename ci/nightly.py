@@ -197,8 +197,8 @@ def render_notes(*, label: str, sha: str, prev_tag: "str | None", ipk: str, sha2
 
     return "\n\n".join([
         f"Automatic build of `main` at [`{short_sha}`]({commit_link}). It installs beside "
-        "Butaca as a separate app, \"Butaca Nightly\", with its own launcher tile and its "
-        "own sign-in — your regular Butaca install is untouched.",
+        "Autoflix as a separate app, \"Autoflix Nightly\", with its own launcher tile and its "
+        "own sign-in — your regular Autoflix install is untouched.",
 
         "**This build has not been tested on a television.** It passed the same automated checks "
         "a release does — the ARM cross-build, the packaging gates, and the firmware loader "
@@ -383,7 +383,7 @@ def _selftest() -> int:
         sha256="deadbeef" * 8, repo="gnacho/butaca",
         changes=["- session: one in-memory cache owned by the session module (#136)"],
     )
-    check("Butaca Nightly" in body, "notes name the nightly tile")
+    check("Autoflix Nightly" in body, "notes name the nightly tile")
     check("**This build has not been tested on a television.**" in body,
           "notes carry the untested-on-TV warning in bold")
     check("## Changes since 0.7.0-nightly-20260918" in body,

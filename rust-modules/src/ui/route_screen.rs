@@ -1322,7 +1322,7 @@ mod tests {
         }
         let measure = TitleMeasure;
         let min_content = RouteLayout::screen().content.w;
-        for preference in [crate::i18n::Preference::En, crate::i18n::Preference::Es, crate::i18n::Preference::Be] {
+        for preference in [crate::i18n::Preference::En, crate::i18n::Preference::Es, crate::i18n::Preference::Be, crate::i18n::Preference::Pt] {
             let locale = crate::i18n::LocaleContext::resolve(preference, None, None, None, None);
             let title = crate::i18n::msg::browse_person_filmography_in(&locale);
             let layout = RouteLayout::screen_for_title(480.0, min_content, title, &measure);
@@ -1384,7 +1384,7 @@ mod tests {
         }
         let measure = QuestionMeasure;
         let layout = RouteLayout::screen();
-        for preference in [crate::i18n::Preference::En, crate::i18n::Preference::Es, crate::i18n::Preference::Be] {
+        for preference in [crate::i18n::Preference::En, crate::i18n::Preference::Es, crate::i18n::Preference::Be, crate::i18n::Preference::Pt] {
             let locale = crate::i18n::LocaleContext::resolve(preference, None, None, None, None);
             for question in [crate::i18n::msg::settings_consent_crash_title_in(&locale),
                 crate::i18n::msg::settings_consent_product_title_in(&locale)] {
