@@ -25,6 +25,6 @@ jobs:
     with:
       ref: ${{ inputs.ref }}
       flavor: stable
-      artifact: com-butaca-stable
+      artifact: com-autoflix-stable
       source-asset: true
       fwcompat: true
