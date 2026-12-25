@@ -9,7 +9,7 @@ television. It is the only build this repository produces.
 ## Who is responsible
 
 The maintainer of this repository is responsible for what Autoflix stores on your television, and for
-nothing else. Contact: <https://github.com/murandido/butaca/issues>.
+nothing else. Contact: <https://github.com/murandido/autoflix-webos/issues>.
 
 Autoflix has no account with its author. There is nothing to sign up to, and no service of ours that
 could receive anything about you.
@@ -86,7 +86,7 @@ reporting.
 
 ## Contact and non-affiliation
 
-Privacy questions: <https://github.com/murandido/butaca/issues>. Security vulnerabilities may be reported privately through
+Privacy questions: <https://github.com/murandido/autoflix-webos/issues>. Security vulnerabilities may be reported privately through
 GitHub Security Advisories for this repository.
 
 Autoflix is an independent, unofficial application. It is not produced by, endorsed by, or affiliated

@@ -238,6 +238,16 @@ row, and neither press emits a loop effect. The alphabet gains the mock's shapes
 image routes, `jf.*` hub ids, ratings and codecs, hub/episode/duration/date/audio-label
 formats) recorded under `_sources.jellyfin_shapes`.
 
+**The Autoflix look (fork).** The fork changed the type to Archivo and Permanent Marker, squared the
+controls, and put the profile chip last in the bar's arrow order. The state shape did not move, so
+`rerecord` does not apply, and no divergence record can exist because no replay completes: all
+three anchors were observed being refused in both modes (`replay: REFUSED — replay measurement
+table miss`). The owner of the fork approved replacing them on 2026-12-25. All three were recorded
+afresh on shape `13135518034671178006` with the same inputs, imported with `tools/butaca-rec
+import`, marked anchor again, and passed Targets and Resolve with zero difference counters. Their
+earlier `divergence.json` files described the replaced recordings and went with them. The alphabet
+gains the hero's `Information` label and the mock's `SDR` video range.
+
 **Rebaselining a shape.** `python3 tests/replay_fixtures.py --rebase-shape --reason <token>`
 rewrites each fixture's `state_fp` and appends a `shape_history` entry, and keeps the rewrite only
 if the strict replay still grades `SAME` in both modes (a refused rewrite restores the manifest
