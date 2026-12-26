@@ -83,6 +83,8 @@ fn table(role: FontRole) -> Option<&'static Kern> {
             FontRole::InterfaceSub,
             FontRole::Brand,
             FontRole::Clock,
+            FontRole::Marker,
+            FontRole::Display,
         ] {
             let parsed = face_bytes(role).as_deref().and_then(parse);
             if parsed.is_none() {

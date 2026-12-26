@@ -1,17 +1,17 @@
-# Butaca Privacy Policy
+# Autoflix Privacy Policy
 
-Applies to Butaca 0.8.0, the Jellyfin build published from this repository. Last updated
-6 November 2026.
+Applies to the Autoflix builds made from this repository, a modified version of Butaca. Last updated
+24 December 2026.
 
 This page describes the package you install: a client for a Jellyfin server on a rooted LG webOS
 television. It is the only build this repository produces.
 
 ## Who is responsible
 
-The maintainer of this repository is responsible for what Butaca stores on your television, and for
-nothing else. Contact: `hnacho@proton.me`.
+The maintainer of this repository is responsible for what Autoflix stores on your television, and for
+nothing else. Contact: <https://github.com/murandido/autoflix-webos/issues>.
 
-Butaca has no account with its author. There is nothing to sign up to, and no service of ours that
+Autoflix has no account with its author. There is nothing to sign up to, and no service of ours that
 could receive anything about you.
 
 ## What it talks to
@@ -27,11 +27,11 @@ release audit reports what it found there.
 
 Your server is operated by whoever runs it, which on a home network is normally you. That server's
 own logs, its access rules and whether it is reachable from outside your network are its business,
-not the app's. Butaca's author receives none of those requests.
+not the app's. Autoflix's author receives none of those requests.
 
 ## What it keeps on the television
 
-- **`/media/developer/com.butaca-jellyfin.json`**, created mode `0600`: the servers you signed in to
+- **`/media/developer/com.autoflix-jellyfin.json`**, created mode `0600`: the servers you signed in to
   and which one is active. Each entry holds the address, the user, the access token the server
   issued, and a device identifier minted once so the server's device list does not grow on every
   boot. **It does not hold your password**: a password is used once at sign-in and the file is
@@ -59,7 +59,7 @@ not the app's. Butaca's author receives none of those requests.
 Those files are the whole of it. A release build compiles out the development trigger surface, the
 remote-control FIFO and the capture listener, and a crash writes no core file.
 
-Butaca keeps no bookmark of its own for where you stopped watching: the playback position is held
+Autoflix keeps no bookmark of its own for where you stopped watching: the playback position is held
 by your server, which is also what carries it to another device.
 
 ## Signing out, deleting, uninstalling
@@ -70,7 +70,7 @@ the app signs in to that one. If none is left, it erases the file and returns to
 
 **webOS gives an application no way to run code as it is removed.** The server list and the artwork
 cache live beside the app rather than inside it, so removing the application can leave them behind.
-Disconnect first if you want nothing of Butaca on the television, then remove the app. The logs live
+Disconnect first if you want nothing of Autoflix on the television, then remove the app. The logs live
 in `/tmp`, which the television clears when it restarts.
 
 ## What is never collected
@@ -86,8 +86,8 @@ reporting.
 
 ## Contact and non-affiliation
 
-Privacy questions: `hnacho@proton.me`. Security vulnerabilities may be reported privately through
+Privacy questions: <https://github.com/murandido/autoflix-webos/issues>. Security vulnerabilities may be reported privately through
 GitHub Security Advisories for this repository.
 
-Butaca is an independent, unofficial application. It is not produced by, endorsed by, or affiliated
+Autoflix is an independent, unofficial application. It is not produced by, endorsed by, or affiliated
 with Jellyfin or LG Electronics Inc.

@@ -19,13 +19,12 @@ use crate::stores::{StoreCmd, StoreId, StoreWork};
 use crate::ui::card_row::{self, CardRow, RowStyle};
 use crate::ui::consts::*;
 use crate::ui::frame::Budget;
-use crate::ui::hero_logo::{self, HeroLogo, LogoRung};
+use crate::ui::label_card::{self, Field};
 use crate::ui::icons::Icon;
 use crate::ui::label::{Label, VAlign};
 
 use crate::ui::landing_hero::{
-    stack_bottom as hero_stack_bottom, COL_W as HERO_COL_W,
-    SYN_W as HERO_SYN_W, TEXT_TOP as HERO_TEXT_TOP,
+    BLOCK_W as HERO_COL_W, BLOCK_X as HERO_COPY_X, TEXT_TOP as HERO_TEXT_TOP,
 };
 use crate::ui::machine::{
     Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId, Handled, InputEvent,
@@ -40,7 +39,7 @@ use crate::ui::screen::{
 use crate::ui::text_view::TextView;
 use crate::ui::theme;
 use crate::ui::widgets::{
-    AmbientWash, Art, Button, CircleButton, ControlPalette, ControlStyle, CtlPop, PageDots,
+    AmbientWash, Art, Button, ControlStyle, CtlPop, PageDots,
     PageGround, StatusKind, StatusOverlay,
 };
 use crate::ui::{hero_alpha, on_axis, Env, Painter, Rect, Spring, View};
@@ -58,7 +57,7 @@ const LIBRARY_GROUP: GroupId = GroupId(1);
 /// Its elements live above the hub groups' `FIRST_HUB_GROUP` space and above the hero's own two.
 const LIBRARY_ELEM: u32 = 2;
 /// The reference's card radius (`border-radius: 14px` on a library card).
-const LIBRARY_RAD: f32 = 14.0;
+const LIBRARY_RAD: f32 = crate::ui::theme::CORNER;
 
 /// The gradient a library card wears, by KIND: the reference's own four hues, one pair per
 /// destination the strip can offer.
@@ -113,17 +112,8 @@ const HERO_PREFETCH: usize = 1;
 const HERO_ART_CULL: f32 = 0.996;
 const HERO_WASH_W: [f32; 4] = [0.55, 0.55, 0.40, 0.40];
 
-/// **The air between the hero's text block and its action row** - the ladder's step from
-/// information to action (`theme::space::LG`, the same rung the detail hero uses), not the `MD` the
-/// block keeps between its own rows.
-const HERO_BLOCK_TO_ROW: f32 = theme::space::LG;
-/// **The reference's 64px control**: its primary button and its info disc are both 64, and the
-/// action row's height is their shared value — one control family, as everywhere else.
-const HERO_CTRL_D: f32 = 64.0;
+const HERO_CTRL_D: f32 = crate::ui::landing_hero::ACTION_H;
 const HERO_CTRL_GAP: f32 = crate::ui::widgets::CTRL_GAP;
-/// The reference's `#hero .meta { gap: 14px }` between the identity row's runs and chips.
-const HERO_META_GAP: f32 = 14.0;
-
 /// **Home's shelf pitch**: the tallest shelf of THIS page (the reference's 240x360 poster) plus the
 /// heading, the card air and the label band's collapsed share — the same closed form
 /// [`crate::ui::consts::ROW_PITCH`] uses for the Library's 300x450 poster. A constant of its own so
@@ -131,12 +121,7 @@ const HERO_META_GAP: f32 = 14.0;
 pub(crate) const HOME_PITCH: f32 =
     TITLE_DY + CARD_DY + 360.0 + crate::ui::consts::UNDER_LABEL_AIR;
 
-const HERO_META_R: f32 = 0.60 * SCR_W;
-/// **Where the hero's copy starts**: the card's own left edge plus the reference's 80px inset
-/// (`#hero`'s block sits `left: 80px`). At the art margin that is 152 — well inside the 5% the
-/// panel may crop, so the copy is safe while the card's frame shares the wordmark's edge.
-const HERO_COPY_X: f32 = crate::ui::landing_hero::CARD.x + 80.0;
-const META_FLOW_W: f32 = HERO_META_R - HERO_COPY_X;
+const META_FLOW_W: f32 = HERO_COL_W;
 const SOURCE_PAD: f32 = theme::space::XS;
 // The same screen-side measurement seam as `screens/detail/hero.rs`. The frame produced here is
 // handed to `Button::draw`, so focus geometry and paint share one capability-derived width. The
@@ -250,7 +235,6 @@ impl Backdrop {
             _ => true,
         };
         if changed {
-            crate::gfx::control_ground_invalidate();
             self.outgoing_art.jump(self.art.pos);
             self.art.jump(f32::from(self.tex.0 != 0));
             if self.keyed.is_none() {
@@ -275,65 +259,30 @@ impl Backdrop {
         );
     }
 
-    /// **The hero is a CARD, not a wash over the panel** (Litefin): a 1776x470 plate on the
-    /// page's margin, its 22px corners leaving a 4px accent ring around the photograph, the art
-    /// cropped to the card and the atmospheric ramp expressed against the card's own foot.
-    ///
-    /// The panel ground outside it is FLAT: the reference's page is one `#101010`, and the old
-    /// full-bleed wash was the thing that made a photograph reach every edge. The wash still
-    /// exists — for the DIVE, where the art hands the panel over to the shelves — so it is drawn
-    /// only once the card has started to leave.
+    /// The label's SCENE: the artwork, whole, in the left half. What is written about the title is
+    /// drawn by `draw_hero` on the amber block beside it, so nothing here needs a scrim.
     fn draw(&self, p: Painter, env: &Env, slide: Option<(f32, f32)>) {
         let incoming_a = reveal(self.tex.0, &self.art);
         let outgoing_a = reveal(self.outgoing_tex.0, &self.outgoing_art);
         let card_a = (incoming_a * (1.0 - env.sp)).clamp(0.0, 1.0);
         p.rect(Rect::FULL, 0.0, theme::surface_app(), theme::surface_app(), 0.0);
         if card_a > 0.01 {
-            let (inner, radius) = (landing_hero::CARD_INNER, landing_hero::CARD_RAD);
+            let scene = landing_hero::SCENE;
+            p.rect(scene, 0.0, theme::with_a(theme::CARD_PLACEHOLDER, card_a), theme::with_a(theme::CARD_PLACEHOLDER, card_a), 0.0);
             let art = |tex: (u32, f32, f32), a: f32| {
                 if tex.0 == 0 || a <= 0.01 {
                     return;
                 }
-                // **Cropped, never clipped**: `cover_uv` is the window that fills the card at the
-                // photograph's own aspect, so the art is one rounded quad exactly the card's
-                // size — no scissor to rely on, and the corners are the painter's `rad`.
-                p.tex_uv(tex.0, inner.cover_uv(tex.1, tex.2, crate::ui::Crop::Centre), inner, radius - landing_hero::CARD_RING,
+                p.tex_uv(tex.0, scene.cover_uv(tex.1, tex.2, crate::ui::Crop::Centre), scene, 0.0,
                     theme::with_a(theme::TINT_WHITE, a * card_a));
             };
-            if let Some((out_x, in_x)) = slide {
-                // A FLIP cross-fades inside the card instead of sliding two full-width layers:
-                // there is no room in the plate for a photograph to travel through. The slide's
-                // own offsets ARE the progress (`in_x` grows from -W to 0), so the incoming art's
-                // weight is read off them rather than from a second copy of the spring.
-                let t = (1.0 + in_x / SCR_W).clamp(0.0, 1.0);
-                let _ = out_x;
-                art(self.outgoing_tex, outgoing_a * (1.0 - t));
-                art(self.tex, incoming_a * t);
+            if let Some((_, in_x)) = slide {
+                let (old, new) = flip_mix(in_x);
+                art(self.outgoing_tex, outgoing_a * (1.0 - (1.0 - old) * new));
+                art(self.tex, incoming_a * new);
             } else {
                 art(self.tex, incoming_a);
             }
-            // **The reference's wash**: `linear-gradient(90deg, rgba(10,7,14,.92), … .05)`. Its
-            // two right corners carry no ink, so only the art's LEFT corners meet the square edge
-            // of a `grad4`, and the accent ring is drawn over them at the end.
-            let wash_a = env.hero_a.max(0.0) * card_a;
-            let ink = theme::scrim(wash_a);
-            let clear = theme::scrim(0.0);
-            p.grad4(inner, [ink, clear, clear, ink]);
-            // …and the bottom ramp under the copy, which DOES need the card's radius: two
-            // full-width bands would square the corners and paint over the ring there.
-            let top = landing_hero::CARD.y + 0.72 * landing_hero::CARD_H;
-            let foot = landing_hero::base_scrim_bottom_a(env.hero_a);
-            p.rect(
-                Rect::new(inner.x, top, inner.w, inner.y + inner.h - top),
-                radius - landing_hero::CARD_RING,
-                theme::scrim(0.0),
-                theme::scrim(foot * card_a),
-                0.0,
-            );
-            // The ring LAST, so it survives the two washes: a 4px accent stroke on the card's own
-            // radius, which is the reference's `border: 4px solid var(--acc)`.
-            p.rring(landing_hero::CARD, radius, landing_hero::CARD_RING,
-                theme::with_a(theme::accent(), card_a));
         }
         // The DIVE: the panel takes the wash over as the card leaves, and the shelves rise on it.
         if env.sp > 0.001 {
@@ -1335,7 +1284,6 @@ impl HomeScreen {
                     view,
                     &env,
                     p.alpha(env.hero_a),
-                    f.page_alpha,
                     focus,
                     f.measure,
                     f.press.scale,
@@ -1435,7 +1383,6 @@ impl HomeScreen {
         view: HubsView<'_>,
         env: &Env,
         p: Painter,
-        page_alpha: f32,
         focus: Option<Located>,
         measure: &dyn Measure,
         press_scale: f32,
@@ -1443,25 +1390,29 @@ impl HomeScreen {
         let Some(hero) = self.selected_hero(view) else {
             return;
         };
-        if let Some((out_x, in_x)) = self.slide_offsets() {
-            if let Some(old) = self.outgoing_hero(view) {
-                let po = p.translate(out_x, 0.0);
-                hero_content(old.item, display_source(old.source), po, out_x, measure);
-                self.draw_hero_actions(old.item, env, po, out_x, false, page_alpha, focus, measure, press_scale);
+        let block = landing_hero::BLOCK;
+        p.rect(block, 0.0, theme::FOCUS_PLATE, theme::FOCUS_PLATE, 0.0);
+        let item_at = |item: HeroRef<'_>, a: f32, live: bool| {
+            if a > 0.01 {
+                let p = p.alpha(a);
+                hero_content(item.item, display_source(item.source), p, measure);
+                self.draw_hero_actions(item.item, env, p, live, focus, measure, press_scale);
             }
-            let pi = p.translate(in_x, 0.0);
-            hero_content(hero.item, display_source(hero.source), pi, in_x, measure);
-            self.draw_hero_actions(hero.item, env, pi, in_x, true, page_alpha, focus, measure, press_scale);
+        };
+        if let Some((_, in_x)) = self.slide_offsets() {
+            let (old_a, new_a) = flip_mix(in_x);
+            if let Some(old) = self.outgoing_hero(view) {
+                item_at(old, (2.0 * old_a - 1.0).max(0.0), false);
+            }
+            item_at(hero, (2.0 * new_a - 1.0).max(0.0), true);
         } else {
-            hero_content(hero.item, display_source(hero.source), p, 0.0, measure);
-            self.draw_hero_actions(hero.item, env, p, 0.0, true, page_alpha, focus, measure, press_scale);
+            item_at(hero, 1.0, true);
         }
         if view.hero_count() > 1 {
-            // Inside the card's bottom-right corner, where the reference puts them: the row's
-            // right edge is the ring's inner margin and its foot the art's own.
+            // The scene's bottom-right corner.
             let dots = PageDots::new(view.hero_count()).active(self.carousel_index(view));
-            let x = landing_hero::CARD_INNER.x + landing_hero::CARD_INNER.w - 36.0 - dots.width();
-            let y = landing_hero::CARD_INNER.y + landing_hero::CARD_INNER.h - 28.0 - 10.0;
+            let x = landing_hero::SCENE.x + landing_hero::SCENE.w - 36.0 - dots.width();
+            let y = landing_hero::SCENE.y + landing_hero::SCENE.h - 28.0 - 10.0;
             dots.at(x, y).draw(env, p);
         }
     }
@@ -1471,85 +1422,29 @@ impl HomeScreen {
         hero: &CatalogMovie,
         env: &Env,
         p: Painter,
-        dx: f32,
         live: bool,
-        page_alpha: f32,
         focus: Option<Located>,
         measure: &dyn Measure,
         press_scale: f32,
     ) {
         let resumes = crate::metadata::resume_ns(hero.resume_ms, hero.dur_ns / 1_000_000) > 0;
         let label = if resumes { crate::i18n::msg::browse_home_continue_c() } else { crate::i18n::msg::browse_detail_play_c() };
-        let row_y = hero_row_y(hero);
-        let pill = Rect::new(
-            HERO_COPY_X,
-            row_y,
-            hero_pill_w(measure, label),
-            HERO_CTRL_D,
-        );
-        let info = Rect::new(
-            pill.x + pill.w + HERO_CTRL_GAP,
-            row_y,
-            HERO_CTRL_D,
-            HERO_CTRL_D,
-        );
-        if !on_axis(
-            HERO_COPY_X + dx,
-            info.x + info.w - MARGIN_X,
-            SCR_W,
-            0.0,
-        ) {
-            return;
-        }
-        let may_read = live && dx.abs() < 0.5 && page_alpha >= 0.999;
-        let palette = crate::gfx::sample_control_ground(
-            [pill.x + dx, pill.y, info.x + info.w - pill.x, pill.h],
-            may_read,
-        )
-        .map(ControlPalette::ambient)
-        .unwrap_or_default();
-        let pop = |i| if live { self.hero_pop.scale_with(i, press_scale) } else { 1.0 };
-        // **The reference's primary button**: a solid accent plate with the comp's own ink. Focus
-        // is the small zoom and the mockup's accent focus ring, never a white repaint (owner,
-        // 2026-12-16 and 2026-12-17: the white highlight on Continuar and Info is not the mockup).
-        let primary = focus == Some(Located::Hero(0));
-        let (fill, ink) = (theme::accent(), theme::ACCENT_INK);
-        let primary_scale = pop(0);
-        Button::new(label.as_ptr(), theme::size::CAPTION, pill)
-            .icon(Icon::Play)
-            .style(ControlStyle::Custom { fill, ink })
-            .focused(false)
-            .palette(palette)
-            .scale(primary_scale)
-            .draw(env, p);
-        if primary {
-            let w = theme::CONTROL_FOCUS_W;
-            let out = theme::CONTROL_FOCUS_OFFSET + w * 0.5;
-            let r = pill.scaled(primary_scale);
-            let ring = r.inset(-out);
-            p.rring(ring, ring.h * 0.5, w, theme::accent());
-        }
-        // …and its info disc: a translucent white plate under a 2px white .25 ring — focus keeps
-        // the face, rides the pop, and wears the accent ring instead of a white highlight.
-        let info_focused = focus == Some(Located::Hero(1));
-        let (disc_fill, disc_ink) = (theme::with_a(theme::TEXT_PRIMARY, 0.12), theme::TEXT_PRIMARY);
-        let info_scale = pop(1);
-        CircleButton::new(c"".as_ptr())
-            .icon(Icon::Info)
-            .at(info.x, info.y)
-            .frame(info)
-            .style(ControlStyle::Custom { fill: disc_fill, ink: disc_ink })
-            .focused(false)
-            .palette(palette)
-            .scale(info_scale)
-            .draw(env, p);
-        let ir = info.scaled(info_scale);
-        p.rring(ir, ir.h * 0.5, 2.0, theme::with_a(theme::TEXT_PRIMARY, 0.25));
-        if info_focused {
-            let w = theme::DISC_FOCUS_W;
-            let out = theme::DISC_FOCUS_OFFSET + w * 0.5;
-            let ring = ir.inset(-out);
-            p.rring(ring, ring.h * 0.5, w, theme::accent());
+        let frames = hero_buttons(measure, label);
+        let texts = [label, crate::i18n::msg::browse_detail_information_c()];
+        for (i, (frame, text)) in frames.into_iter().zip(texts).enumerate() {
+            // On the amber ground the lit button is the one filled with label ink.
+            let (fill, ink) = if focus == Some(Located::Hero(i)) {
+                (theme::FOCUS_INK, theme::FOCUS_PLATE)
+            } else {
+                (theme::with_a(theme::FOCUS_INK, 0.14), theme::FOCUS_INK)
+            };
+            let scale = if live { self.hero_pop.scale_with(i, press_scale) } else { 1.0 };
+            Button::new(text.as_ptr(), theme::size::CAPTION, frame)
+                .icon(if i == 0 { Icon::Play } else { Icon::Info })
+                .style(ControlStyle::Custom { fill, ink })
+                .focused(false)
+                .scale(scale)
+                .draw(env, p);
         }
     }
 
@@ -1959,7 +1854,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
         let hero_len = hero_group_len(view);
         let row_y = self
             .selected_hero(view)
-            .map_or(HERO_TEXT_TOP, |hero| hero_row_y(hero.item));
+            .map_or(HERO_TEXT_TOP, |_| landing_hero::ACTION_Y);
         let hero_end = self
             .hero_button_rect(view, hero_len.saturating_sub(1), cx.measure)
             .unwrap_or(Rect::new(HERO_COPY_X, row_y, 0.0, HERO_CTRL_D));
@@ -2251,6 +2146,18 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                 elem: HERO_PLAY_ELEM,
             };
         }
+        // The hero's buttons stand in the label's right half, over the middle of every row below it.
+        // Going down from them starts the row, it does not land three cards in.
+        if is_hero_action(&from) {
+            let first = if group == LIBRARY_GROUP {
+                Some(LIBRARY_ELEM)
+            } else {
+                self.rows.iter().find(|r| r.group == group).and_then(|r| r.elems.first().copied())
+            };
+            if let Some(elem) = first {
+                return FocusKey { entry: self.entry, elem };
+            }
+        }
         // **"Mis medios" seats on the card nearest the door that opened it**, or its first one
         // when there is no geometry to read — the row is a strip of destinations, and arriving
         // from the hero's own column should land on the library under it.
@@ -2317,21 +2224,8 @@ impl HomeScreen {
         let hero = self.selected_hero(view)?.item;
         let resumes = crate::metadata::resume_ns(hero.resume_ms, hero.dur_ns / 1_000_000) > 0;
         let label = if resumes { crate::i18n::msg::browse_home_continue_c() } else { crate::i18n::msg::browse_detail_play_c() };
-        let row_y = hero_row_y(hero);
-        let pill = Rect::new(
-            HERO_COPY_X,
-            row_y,
-            hero_pill_w(measure, label),
-            HERO_CTRL_D,
-        );
         match index {
-            0 => Some(pill),
-            1 => Some(Rect::new(
-                pill.x + pill.w + HERO_CTRL_GAP,
-                row_y,
-                HERO_CTRL_D,
-                HERO_CTRL_D,
-            )),
+            0 | 1 => Some(hero_buttons(measure, label)[index]),
             _ => None,
         }
     }
@@ -2713,6 +2607,26 @@ fn hero_pill_w(measure: &dyn Measure, label: &std::ffi::CStr) -> f32 {
         + measure.width(label, theme::size::BODY, true)
         + crate::ui::widgets::BTN_PILL_AIR
 }
+/// The hero's two buttons, play and the title's page. One expression for the draw, the focus
+/// geometry and the pointer.
+fn hero_buttons(measure: &dyn Measure, play: &std::ffi::CStr) -> [Rect; 2] {
+    let y = landing_hero::ACTION_Y;
+    let play = Rect::new(HERO_COPY_X, y, hero_pill_w(measure, play), HERO_CTRL_D);
+    let info_w = hero_pill_w(measure, crate::i18n::msg::browse_detail_information_c());
+    [play, Rect::new(play.x + play.w + HERO_CTRL_GAP, y, info_w, HERO_CTRL_D)]
+}
+/// Is `from` one of [`hero_buttons`]? Read off the resting frame, which the pop scales about its
+/// centre: that line is the buttons' own, and every card is far taller than they are.
+fn is_hero_action(from: &Placed) -> bool {
+    let r = from.rest_rect;
+    (r.cy() - (landing_hero::ACTION_Y + HERO_CTRL_D * 0.5)).abs() < 0.5 && r.h < 2.0 * HERO_CTRL_D
+}
+/// How much of the outgoing and of the incoming item a flip shows, from the incoming offset: the
+/// label stays where it is and what is on it changes.
+fn flip_mix(in_x: f32) -> (f32, f32) {
+    let new = (1.0 - in_x.abs() / SCR_W).clamp(0.0, 1.0);
+    (1.0 - new, new)
+}
 
 #[cfg(test)]
 fn card_x(col: usize, scroll: f32) -> f32 {
@@ -2837,260 +2751,90 @@ fn meta_source_flow(
     dx
 }
 fn draw_meta_source(p: Painter, source: &str, x: f32, y: f32, base_w: f32, measure: &dyn Measure) {
-    meta_source_flow(base_w, source, |text, dx, budget, size, bold, ink| {
+    meta_source_flow(base_w, source, |text, dx, budget, size, bold, _| {
         let elided = crate::text::elide_by(text, budget, false, |t| {
             measure.width_str(t, size, bold != 0)
         });
         let Ok(text) = CString::new(elided) else {
             return 0.0;
         };
-        let mut label = Label::new(text.as_ptr(), size, ink).v(VAlign::CapTop);
-        if bold == 1 {
-            label = label.bold();
-        }
-        label.draw(p, Rect::new(x + dx, y, budget, 0.0))
+        Label::new(text.as_ptr(), size, theme::with_a(theme::FOCUS_INK, 0.75))
+            .v(VAlign::CapTop)
+            .draw(p, Rect::new(x + dx, y, budget, 0.0))
     });
 }
-fn meta_drawn_w(view: &TextView<'_>, text: &str, width: f32, measure: &dyn Measure) -> f32 {
-    if view.truncates(width) {
-        return width;
-    }
-    measure.width_str(text, theme::size::BODY, false).min(width)
-}
-/// **The card's title rung.** The reference draws a 64px title inside a 470px card, and a full
-/// `Hero` logo (up to 268 tall) cannot share that box with a three-line blurb and an action row.
-/// `Compact` is the rung built for exactly this: a 54px band whose tallest paint is ~121, so a
-/// square emblem rises 67 above its band and the card's 82px inset keeps it off the ring.
-const HERO_TITLE_RUNG: LogoRung = LogoRung::Compact;
 
-fn hero_title_band() -> f32 {
-    hero_logo::band_h(HERO_TITLE_RUNG)
-}
-
-/// **The three measured heights the hero's text block is built from** - the title band's floor,
-/// the identity line and the blurb. One expression, because the block is now TOP-anchored: its rows
-/// stack DOWNWARD from [`HERO_TEXT_TOP`], so the action row's y is the block's measured bottom and
-/// cannot be a constant. `hero_content` (the draw) and [`hero_row_y`] (placement, hit-testing and
-/// the dots) both read this, so a title that wraps differently on another item moves all three
-/// together.
-fn hero_text_metrics(hero: &CatalogMovie) -> (f32, f32, f32) {
-    let title_h = hero_title_band();
-    let meta_h = if hero.kind == 3 {
-        let meta = hero_meta_text(hero);
-        TextView::new(&meta, theme::size::BODY, theme::TEXT_SECONDARY)
-            .max_lines(1)
-            .measure_h(HERO_COL_W)
-    } else {
-        HeroMeta::band()
-    };
-    // **The blurb is measured at the page's measure, not at the title's column** (see
-    // `landing_hero::SYN_W`): the width is what decides how many lines it takes, and with it where
-    // the action row lands.
-    let synopsis_h = (!hero.summary.is_empty())
-        .then(|| theme::space::SM + crate::ui::hero_synopsis(&hero.summary, "").measure_h(HERO_SYN_W))
-        .unwrap_or(0.0);
-    (title_h, meta_h, synopsis_h)
-}
-
-/// The identity line: the detail page's own facts, in the same order, for the same item.
+/// The line under the title: which episode, or what kind of film.
 fn hero_meta_text(hero: &CatalogMovie) -> String {
     if hero.kind == 3 {
-        let mut text = crate::ui::fmt::episode_address(i64::from(hero.season_index), i64::from(hero.ep_index)).to_string();
-        if !text.is_empty() && !hero.title.is_empty() {
-            text.push_str(" \u{b7} ");
-        }
-        text.push_str(&hero.title);
-        return text;
+        return hero.title.clone();
     }
-    let meta = HeroMeta::of(hero);
-    let mut parts: Vec<String> = Vec::new();
-    parts.extend(meta.year.clone());
-    parts.extend(meta.runtime.clone());
-    parts.push(meta.rating.unwrap_or_else(|| crate::i18n::msg::browse_detail_unrated().to_string()));
-    if let Some(quality) = meta.quality {
-        parts.push(quality);
-    }
-    if let Some(genres) = meta.genres {
-        parts.push(genres);
-    }
-    parts.join(" \u{b7} ")
+    hero.genres.iter().take(3).map(|g| crate::metadata::localized_genre(g)).collect::<Vec<_>>().join(" \u{b7} ")
 }
 
-/// **The home hero's identity row, as the reference draws it**: the year and the runtime as text,
-/// then a chip each for the age rating, the file's quality and the genres. One struct because the
-/// MEASURED block height ([`hero_text_metrics`]) and the draw have to agree, and the row's own
-/// width is what decides whether the genres still fit on the line.
-struct HeroMeta {
-    year: Option<String>,
-    runtime: Option<String>,
-    rating: Option<String>,
-    quality: Option<String>,
-    genres: Option<String>,
+/// **What the label's three fields say.** The last one is the time left while the title is in
+/// progress and its age rating otherwise; a fact the server does not have leaves no empty field.
+fn hero_fields(hero: &CatalogMovie) -> Vec<Field> {
+    use crate::i18n::msg;
+    let mut out = Vec::with_capacity(3);
+    let mut put = |name, value: String| {
+        if !value.is_empty() {
+            out.push(Field { name, value });
+        }
+    };
+    if hero.kind == 3 {
+        put(msg::browse_hero_episode(), crate::ui::fmt::episode_address(
+            i64::from(hero.season_index), i64::from(hero.ep_index)).to_string());
+    } else if hero.year > 0 {
+        put(msg::browse_hero_year(), hero.year.to_string());
+    }
+    let dur_ms = hero.dur_ns / 1_000_000;
+    if dur_ms >= 60_000 {
+        put(msg::browse_detail_runtime(), crate::ui::fmt::dur_long(dur_ms));
+    }
+    if crate::metadata::resume_ns(hero.resume_ms, dur_ms) > 0 && dur_ms > hero.resume_ms {
+        // rounded up: a title with seconds to go has a minute left, never none
+        put(msg::browse_hero_left(), crate::ui::fmt::dur_long(dur_ms - hero.resume_ms + 59_999));
+    } else {
+        put(msg::browse_hero_rating(), hero.rating.clone());
+    }
+    out
 }
 
-impl HeroMeta {
-    fn of(hero: &CatalogMovie) -> Self {
-        Self {
-            year: (hero.year > 0).then(|| hero.year.to_string()),
-            runtime: (hero.dur_ns >= 60_000_000_000)
-                .then(|| crate::ui::fmt::dur_long(hero.dur_ns / 1_000_000)),
-            rating: (!hero.rating.is_empty()).then(|| hero.rating.clone()),
-            // The SAME vocabulary the detail hero and the version picker badge with: a 2.35:1
-            // 1080p film is 1918x802, so the fallback reads the frame's WIDTH.
-            quality: crate::ui::fmt::resolution("", i64::from(hero.width), i64::from(hero.height)),
-            genres: (!hero.genres.is_empty()).then(|| hero.genres.join(" \u{b7} ")),
-        }
-    }
-
-    /// The band the row occupies: one chip tall, or one line of its text, whichever is taller.
-    fn band() -> f32 {
-        crate::ui::widgets::BADGE_H.max(theme::size::CAPTION as f32 * 1.45)
-    }
-
-    fn texts(&self) -> impl Iterator<Item = &String> {
-        self.year.iter().chain(self.runtime.iter())
-    }
-
-    fn chips(&self) -> impl Iterator<Item = &String> {
-        self.rating.iter().chain(self.quality.iter()).chain(self.genres.iter())
-    }
-
-    /// How wide the whole run is, with `genres` left out when `without_genres`.
-    fn width(&self, measure: &dyn Measure, without_genres: bool) -> f32 {
-        let mut parts = 0;
-        let mut w = 0.0;
-        for text in self.texts() {
-            if parts > 0 {
-                w += HERO_META_GAP;
-            }
-            w += measure.width_str(text, theme::size::CAPTION, false);
-            parts += 1;
-        }
-        for text in self.chips() {
-            if without_genres && self.genres.as_deref() == Some(text.as_str()) {
-                continue;
-            }
-            if parts > 0 {
-                w += HERO_META_GAP;
-            }
-            w += crate::ui::widgets::badge_w(text, None, measure);
-            parts += 1;
-        }
-        w
-    }
-
-    /// Paint the row with its LEFT edge at `x`, vertically centred on `cy`. Returns its width.
-    /// The genres chip is the one part that can be dropped: it is the longest claim and the least
-    /// load-bearing, and a row that runs off the panel is worse than one that says two things.
-    fn draw(&self, p: Painter, x: f32, cy: f32, measure: &dyn Measure) -> f32 {
-        let drop_genres = self.width(measure, false) > META_FLOW_W
-            && self.width(measure, true) <= META_FLOW_W;
-        let mut bx = x;
-        let mut parts = 0;
-        let gap = |bx: &mut f32, parts: &mut usize| {
-            if *parts > 0 {
-                *bx += HERO_META_GAP;
-            }
-            *parts += 1;
-        };
-        for text in self.texts() {
-            gap(&mut bx, &mut parts);
-            if let Ok(cs) = std::ffi::CString::new(text.as_str()) {
-                let w = measure.width_str(text, theme::size::CAPTION, false);
-                Label::new(cs.as_ptr(), theme::size::CAPTION, theme::TEXT_SECONDARY)
-                    .v(crate::ui::label::VAlign::Middle)
-                    .draw(p, Rect::new(bx, cy - HeroMeta::band() * 0.5, w, HeroMeta::band()));
-                bx += w;
-            }
-        }
-        for text in self.chips() {
-            if drop_genres && self.genres.as_deref() == Some(text.as_str()) {
-                continue;
-            }
-            gap(&mut bx, &mut parts);
-            bx += crate::ui::widgets::badge(p, bx, cy, text, None,
-                crate::ui::widgets::BadgeStyle::Filled, measure);
-        }
-        bx - x
-    }
-}
-
-/// The y of the hero's action row: the text block's measured bottom plus the ladder's step from
-/// information to action. The ONE expression the pill, the info disc, the pager mark, the page
-/// dots, the focus group and the pointer's stops all read - a wrapped blurb moves them together.
-fn hero_row_y(hero: &CatalogMovie) -> f32 {
-    let (title_h, meta_h, synopsis_h) = hero_text_metrics(hero);
-    hero_stack_bottom(title_h, meta_h, synopsis_h) + HERO_BLOCK_TO_ROW
-}
-
-fn hero_content(hero: &CatalogMovie, source: &str, p: Painter, dx: f32, measure: &dyn Measure) {
-    if !on_axis(
-        MARGIN_X + dx,
-        if source.is_empty() {
-            // The WIDEST thing in the block decides whether it is on the axis: the blurb runs the
-            // page's measure, so a flip that has carried the title off still has a blurb to draw.
-            HERO_SYN_W
-        } else {
-            META_FLOW_W
-        },
-        SCR_W,
-        0.0,
-    ) {
-        return;
-    }
-    let episode = hero.kind == 3;
-    let title = if episode && !hero.show_title.is_empty() {
+fn hero_content(hero: &CatalogMovie, source: &str, p: Painter, measure: &dyn Measure) {
+    let title = if hero.kind == 3 && !hero.show_title.is_empty() {
         &hero.show_title
     } else {
         &hero.title
     };
-    let title_h = hero_title_band();
-    // **No `Película` kicker and the same facts the detail hero states** (the owner's pass:
-    // "igualar la vista de películas en Inicio y en Películas"). The year, the runtime and the age
-    // rating are the detail page's identity line, so the billboard of the same film says the same
-    // thing instead of a gold word above the title.
+    let view = TextView::new(title, theme::size::DISPLAY, theme::FOCUS_INK)
+        .display()
+        .leading(landing_hero::TITLE_LEAD)
+        .max_lines(2);
+    let title_h = view.measure_h(HERO_COL_W);
+    view.draw(p, Rect::new(HERO_COPY_X, HERO_TEXT_TOP, HERO_COL_W, title_h));
+    let y = HERO_TEXT_TOP + title_h + theme::space::XS;
     let meta = hero_meta_text(hero);
-    let meta_h = if episode {
-        let view = TextView::new(&meta, theme::size::BODY, theme::TEXT_SECONDARY).max_lines(1);
-        view.measure_h(HERO_COL_W)
-    } else {
-        HeroMeta::band()
-    };
-    let synopsis = (!hero.summary.is_empty()).then(|| crate::ui::hero_synopsis(&hero.summary, ""));
-    let mut y = HERO_TEXT_TOP;
-    HeroLogo::new(hero.sid, hero_logo_rk(hero), title, HERO_TITLE_RUNG)
-        .draw(p, Rect::new(HERO_COPY_X, y, HERO_COL_W, title_h), measure);
-    y += title_h + theme::space::MD;
-    // **The reference's identity row**: year and runtime as text, then the age rating, the
-    // file's quality and the genres as chips — the same `badge` the detail hero's facts row uses,
-    // so one chip looks like a chip on every page.
-    if episode {
-        let view = TextView::new(&meta, theme::size::BODY, theme::TEXT_SECONDARY).max_lines(1);
-        view.draw(p, Rect::new(HERO_COPY_X, y, HERO_COL_W, 0.0));
-        if !source.is_empty() {
-            draw_meta_source(p, source, HERO_COPY_X, y,
-                meta_drawn_w(&view, &meta, HERO_COL_W, measure), measure);
-        }
-    } else {
-        let row = HeroMeta::of(hero);
-        let cy = y + meta_h * 0.5;
-        let used = row.draw(p, HERO_COPY_X, cy, measure);
-        if !source.is_empty() {
-            draw_meta_source(p, source, HERO_COPY_X, y, used, measure);
-        }
+    // A borrowed title says whose it is on the same line, so its own facts leave room for that.
+    let meta_w = if source.is_empty() { HERO_COL_W } else { 0.6 * HERO_COL_W };
+    let meta = crate::text::elide_by(&meta, meta_w, false, |t| {
+        measure.width_str(t, theme::size::BODY, false)
+    });
+    let mut used = 0.0;
+    if let Ok(cs) = CString::new(meta) {
+        used = Label::new(cs.as_ptr(), theme::size::BODY, theme::FOCUS_INK)
+            .v(VAlign::CapTop)
+            .draw(p, Rect::new(HERO_COPY_X, y, HERO_COL_W, 0.0));
     }
-    y += meta_h;
-    if let Some(view) = synopsis {
-        // **The blurb runs the whole measure, and the band pays for it.** It is drawn here, before
-        // the copy and over the artwork the ground already laid down, because the left wedge is a
-        // function of x and is spent long before the copy's right end: past it the blurb would sit
-        // on undimmed art. Same trade the detail hero made for its copy column.
-        let top = y + theme::space::SM;
-        let band_h = view.measure_h(HERO_SYN_W);
-        // The copy's own edges: the band feathers OUTSIDE them, so no line of the blurb is ever
-        // read through a ramp.
-        crate::ui::widgets::hero_text_band(p, top, top + band_h, 1.0);
-        view.draw(p, Rect::new(MARGIN_X, top, HERO_SYN_W, 0.0));
+    if !source.is_empty() {
+        draw_meta_source(p, source, HERO_COPY_X, y, used, measure);
+    }
+    label_card::draw_fields(p, landing_hero::FIELDS, &hero_fields(hero), measure);
+    // The genre's tape, stuck across the scene's lower-left corner.
+    if let Some(genre) = hero.genres.first() {
+        let scene = landing_hero::SCENE;
+        label_card::draw_tape(p, scene.x - 12.0, scene.y + scene.h - label_card::TAPE_H - 28.0,
+            &crate::metadata::localized_genre(genre), measure);
     }
 }
 

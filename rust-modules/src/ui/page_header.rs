@@ -6,8 +6,8 @@ use crate::ui::{theme, Painter, Rect};
 /// The content's left margin (the mockup's 33px at 1412 wide).
 pub(crate) const MARGIN_X: f32 = 72.0;
 /// The content title and subtitle lines under the shared bar.
-pub(crate) const TITLE_CY: f32 = 134.0;
-pub(crate) const SUBTITLE_CY: f32 = 182.0;
+pub(crate) const TITLE_CY: f32 = 146.0;
+pub(crate) const SUBTITLE_CY: f32 = 190.0;
 pub(crate) const TITLE_SZ: i32 = 32;
 pub(crate) const SUBTITLE_SZ: i32 = 28;
 

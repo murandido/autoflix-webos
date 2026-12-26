@@ -2,7 +2,7 @@
 type: planning
 entity: todo
 plan: "litefin-redesign"
-updated: "2026-12-22"
+updated: "2026-12-26"
 ---
 
 # Todo: litefin-redesign
@@ -282,7 +282,7 @@ the hero and the episode list, so the phase is complete and the plan is in follo
 - [x] Render the nine pages at 1920x1080 with sample data <!-- completed: 2026-12-06 -->
 - [x] Confirm the scope decisions with the owner (accent, navigation, plan replacement) <!-- completed: 2026-12-06 -->
 - [x] Rewrite issue #449 against the new reference <!-- completed: 2026-12-06 -->
-- [x] Cut the five Poppins faces plus the prescaled subtitle cut (`tools/cut-poppins.py`) <!-- completed: 2026-12-06 -->
+- [x] Cut the five Poppins faces plus the prescaled subtitle cut (with a cutter script, gone with the faces when Autoflix moved to Archivo) <!-- completed: 2026-12-06 -->
 - [x] Point every `FontRole` at Poppins and ship the cuts in `APP_FILES` <!-- completed: 2026-12-06 -->
 - [x] Bar geometry to Litefin: 112 / 72 / 60 / track 6 / gap 6 / radius 16 / 24px labels / 26px icons <!-- completed: 2026-12-06 -->
 - [x] Centre the pill group and move the profile, gear and clock to the right group <!-- completed: 2026-12-06 -->

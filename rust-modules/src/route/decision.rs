@@ -4827,26 +4827,6 @@ pub(crate) fn restore_collections(on: bool) {
 }
 
 
-/// **The install's look, persisted**: the background theme and the accent, applied to the live
-/// tables as soon as the write is durable (the settings mockup's Apariencia section).
-pub(crate) fn set_theme_index(index: u8) -> bool {
-    let index = index % crate::ui::theme::THEME_GROUNDS.len() as u8;
-    let saved = crate::server::session::update_with_outcome(|s| Some(s.with_theme_index(index)))
-        .is_some_and(|write| matches!(write.classify(),
-            crate::server::session::async_persistence::CompletionOutcome::Durable(_)));
-    if saved { crate::ui::theme::set_theme_index(index); }
-    saved
-}
-
-pub(crate) fn set_accent_index(index: u8) -> bool {
-    let index = index % crate::ui::theme::ACCENTS.len() as u8;
-    let saved = crate::server::session::update_with_outcome(|s| Some(s.with_accent_index(index)))
-        .is_some_and(|write| matches!(write.classify(),
-            crate::server::session::async_persistence::CompletionOutcome::Durable(_)));
-    if saved { crate::ui::theme::set_accent_index(index); }
-    saved
-}
-
 pub(crate) fn trailer_autoplay() -> bool {
     crate::server::session::peek().trailer_autoplay()
 }

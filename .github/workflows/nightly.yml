@@ -1,6 +1,9 @@
 name: Nightly
 
-# One nightly prerelease per UTC day, cut from `main` — a third install beside stable and debug
+# Autoflix runs this BY HAND ONLY: the upstream 03:00 UTC schedule is removed, so nothing is
+# published unless somebody starts it.
+#
+# At most one nightly prerelease per UTC day, cut from `main` — a third install beside stable and debug
 # (`ci/flavor.py`'s `nightly` flavour), always dated (`X.Y.Z-nightly-YYYYMMDD`), always immutable
 # (same-day rebuilds are refused by `ci/nightly.py plan`; delete the release+tag first to force
 # one), always a prerelease with `--latest=false` so `releases/latest` — the URL the webosbrew
@@ -11,7 +14,7 @@ name: Nightly
 # that can write to the repo's releases; `pages` refreshes the site's "latest nightly" pointer the
 # same day a nightly ships rather than waiting for an unrelated site/docs push; `prune` deletes
 # nightly releases (and their tags) past their 30-day retention, always keeping the newest one even
-# if the schedule went quiet for longer than that.
+# if no nightly was cut for longer than that.
 #
 # This superseded the retired `canary.yml`'s "prove the public-storage pipeline" job in spirit, but
 # did not replace its `dry_run` semantics one for one: `dry_run` here additionally skips `pages` and
@@ -37,8 +40,6 @@ name: Nightly
 # rather than as the sandboxing that it is.
 
 on:
-  schedule:
-    - cron: '0 3 * * *'
   workflow_dispatch:
     inputs:
       dry_run:
@@ -50,7 +51,7 @@ on:
         type: boolean
         default: false
   pull_request:
-    # Only a change that could plausibly break tomorrow's 03:00 UTC run earns a build here — not
+    # Only a change that could plausibly break the next nightly run earns a build here — not
     # every PR. Widen this list if another file the nightly path depends on gains one.
     paths:
       - .github/workflows/nightly.yml
@@ -161,7 +162,7 @@ jobs:
       # obligation as a stable release.
       source-asset: true
       fwcompat: true
-      # Release deliberately builds uncached for reproducibility; nightly runs once a day rather
+      # Release deliberately builds uncached for reproducibility; nightly runs at most once a day rather
       # than on every push, so the cache's turnaround benefit is smaller and not worth the same
       # trade here either.
       caches: false
@@ -214,7 +215,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           ipk="butaca-v${LABEL}.ipk"
-          cp raw/com.butaca.nightly_*_arm.ipk "dist/$ipk"
+          cp raw/com.autoflix.nightly_*_arm.ipk "dist/$ipk"
           ( cd dist && sha256sum "$ipk" > nightly.sha256 )
           # The LGPL corresponding source for the bundled FFmpeg — required here for the same
           # reason as a stable release: this package redistributes FFmpeg, so it owes the source
@@ -256,7 +257,7 @@ jobs:
           gh release create "$TAG" \
             "dist/$IPK" dist/nightly.sha256 dist/ffmpeg-*.tar.xz dist/build-ffmpeg.sh dist/butaca-source-*.tar.gz* \
             --target "$SHA" \
-            --title "Butaca $LABEL" \
+            --title "Autoflix $LABEL" \
             --prerelease \
             --latest=false \
             --notes-file "$RUNNER_TEMP/notes.md"

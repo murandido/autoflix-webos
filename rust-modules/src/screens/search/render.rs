@@ -236,7 +236,7 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
     };
     p.rect_rimmed(
         rect,
-        22.0,
+        theme::CORNER,
         theme::SURFACE_PANEL,
         theme::SURFACE_PANEL,
         if screen.editing { theme::CHROME_LIT } else { theme::HAIRLINE },

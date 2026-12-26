@@ -131,8 +131,8 @@ it makes a mis-set item a named setup error instead of a mystery failure.
 
 ## Which install it drives (`--flavor`)
 
-Three builds can sit on one television: **`com.butaca`**, the app users install,
-**`com.butaca.debug`**, the developer build beside it, and **`com.butaca.nightly`**,
+Three builds can sit on one television: **`com.autoflix`**, the app users install,
+**`com.autoflix.debug`**, the developer build beside it, and **`com.autoflix.nightly`**,
 the nightly build — each with its own launcher tile, its own sign-in, its own runtime files. They
 are separate apps to SAM, and a run has to drive exactly one of them end to end.
 
@@ -161,8 +161,8 @@ the other app's log, which is *plausible wrong data*, not a clean failure.
 The app's **first** log line names the install that wrote it, before anything can fail:
 
 ```
-install: id=com.butaca.debug flavour=debug runtime=/tmp/com.butaca.debug features=dev APPID_env=<value|unset>
-appdir: /media/developer/apps/usr/palm/applications/com.butaca.debug (from current_exe)
+install: id=com.autoflix.debug flavour=debug runtime=/tmp/com.autoflix.debug features=dev APPID_env=<value|unset>
+appdir: /media/developer/apps/usr/palm/applications/com.autoflix.debug (from current_exe)
 ```
 
 `run.py` grades it as the log arrives and **aborts the whole run**, once and by name, if `id=` is
@@ -192,7 +192,7 @@ dev build on the stable id without `ALLOW_DEV_ON_STABLE=1`, so that install *is*
 alone — including its running app. **`pidof butaca` is no longer a liveness test**: it returns
 two pids, in an order busybox does not promise. Use `fuser <appdir>/butaca`, or resolve
 `readlink /proc/<pid>/exe` per pid. And any match on the app id must be **anchored on a delimiter**:
-`com.butaca` is a prefix of `com.butaca.debug`.
+`com.autoflix` is a prefix of `com.autoflix.debug`.
 
 ## Security
 

@@ -52,16 +52,12 @@ const RAIL: GroupId = GroupId(1);
 /// arriving where a row was expected is inert instead of activating somebody else's field.
 const RAIL_ELEM: u32 = 0x5000_0000;
 
-/// **The Apariencia section's own focus group** (the mockup's only modelled section): four theme
-/// cards, six accent discs, two segmented controls and three switches, nineteen leaves in all.
+/// **The Apariencia section's own focus group**: two segmented controls and three switches, nine
+/// leaves in all. The app has one look, so there is no theme or accent to pick here.
 const APPEARANCE: GroupId = GroupId(3);
 const APP_BASE: u32 = 0x5100_0000;
-/// 4 themes + 6 accents + 3 text sizes + 3 label modes + 3 switches.
-const APP_LEN: usize = 19;
-/// The mockup's disc order: Jellyfin blue first, then Jellyfin purple, then the four others.
-/// `theme::ACCENTS` keeps today's violet at index 0 (the unset default), so the display order is
-/// this list and the selected disc is the one whose index matches `theme::accent_index()`.
-const APP_ACCENTS: [u8; 6] = [1, 0, 2, 3, 4, 5];
+/// 3 text sizes + 3 label modes + 3 switches.
+const APP_LEN: usize = 9;
 
 fn app_elem(i: usize) -> u32 {
     APP_BASE + i as u32
@@ -98,7 +94,7 @@ fn mockup_grid() -> CardGrid {
         col_gap: 26.0,
         row_gap: 12.0,
         row_h: 87.0,
-        rad: 18.0,
+        rad: theme::CORNER,
         pad: 24.0,
         top_pad: 0.0,
         header_h: 38.0,
@@ -108,8 +104,8 @@ fn mockup_grid() -> CardGrid {
         header_inset: 12.5,
         fill: theme::with_a(theme::CHROME_TEXT, 0.043),
         ring: theme::with_a(theme::CHROME_TEXT, 0.08),
-        focus_fill: theme::with_a(theme::CHROME_TEXT, 0.14),
-        focus_ring: theme::with_a(theme::CHROME_TEXT, 0.35),
+        focus_fill: theme::FOCUS_PLATE,
+        focus_ring: theme::FOCUS_RIM,
         focus_scale: 1.012,
         dot_w: 9.0,
         header_sz: 13,
@@ -124,6 +120,20 @@ fn mockup_grid() -> CardGrid {
         value_sz: 16,
         value_ink: theme::CHROME_TEXT,
     }
+}
+
+/// **The settings switch**: a square slot with a square key, lit in the label amber when it is on.
+/// On a focused row the ground is already amber, so the slot is drawn in the row's ink instead.
+fn draw_switch(p: Painter, sw: Rect, on: bool, focused: bool) {
+    let (slot, key) = match (focused, on) {
+        (true, true) => (theme::FOCUS_INK, theme::FOCUS_PLATE),
+        (true, false) => (theme::with_a(theme::FOCUS_INK, 0.3), theme::FOCUS_INK),
+        (false, true) => (theme::accent(), theme::FOCUS_INK),
+        (false, false) => (theme::with_a(theme::CHROME_TEXT, 0.2), theme::CHROME_TEXT),
+    };
+    p.rect(sw, theme::CORNER, slot, slot, 0.0);
+    let kx = sw.x + if on { 43.0 } else { 5.0 };
+    p.rect(Rect::new(kx, sw.y + 5.0, 36.0, 36.0), theme::CORNER, key, key, 0.0);
 }
 
 /// `.page-title { font-size:44px }` and `.page-sub { font-size:16px }` — the comp's own rungs.
@@ -289,13 +299,6 @@ impl LogicalState for State {
 struct AppearanceLayout {
     rects: [Rect; APP_LEN],
     title: Rect,
-    theme_label: Rect,
-    accent_label: Rect,
-    cards: [Rect; 4],
-    swatches: [Rect; 4],
-    theme_names: [Rect; 4],
-    theme_descs: [Rect; 4],
-    accent_name: Rect,
     seg_rows: [Rect; 2],
     seg_tracks: [Rect; 2],
     toggle_rows: [Rect; 3],
@@ -472,8 +475,8 @@ impl RootPage {
         Group::ALL.get(self.state.section as usize).copied()
     }
 
-    /// The Apariencia section's focus group: its nineteen leaves, which this page places and
-    /// steps itself (the layout is three rows of cards and switches, not one list).
+    /// The Apariencia section's focus group: its nine leaves, which this page places and
+    /// steps itself (the layout is two segmented rows and three switches, not one list).
     fn appearance_group(&self) -> GroupSpec {
         GroupSpec {
             id: APPEARANCE,
@@ -488,7 +491,7 @@ impl RootPage {
     }
 
     /// **Apariencia's geometry**, measured off the mockup's render at 1920x1080: the 40px section
-    /// title, the four theme cards (311 square, 24 apart), the six 72px accent discs, the two
+    /// title, the two
     /// segmented rows and the three switches, with its own content bottom for the scroll.
     /// Pure, so the draw, the pointer hit-test and the arrows share one arrangement.
     /// **The section heading box**: 40/600 in the main column, cap-top 15px under its top pad
@@ -504,12 +507,10 @@ impl RootPage {
         Self::title_rect(Self::layout().content)
     }
 
+    /// Where the switches start, under the two segmented rows.
+    const APP_TOGGLES: f32 = 110.0 + 2.0 * (101.0 + 34.0);
+
     fn appearance_layout(c: Rect) -> AppearanceLayout {
-        const CARD_GAP: f32 = 24.0;
-        const CARD_W: f32 = 311.0;
-        const CARD_H: f32 = 311.0;
-        const DISC: f32 = 72.0;
-        const DISC_GAP: f32 = 22.0;
         const SEG_GAP: f32 = 34.0;
         const SEG_H: f32 = 101.0;
         const TRACK_W: f32 = 418.0;
@@ -521,36 +522,14 @@ impl RootPage {
         const SW_H: f32 = 46.0;
         let mut l = AppearanceLayout::default();
         l.title = Self::title_rect(c);
-        l.theme_label = Rect::new(c.x, c.y + 102.0, c.w, 24.0);
-        let cards_y = c.y + 145.0;
-        for k in 0..4 {
-            let card = Rect::new(c.x + k as f32 * (CARD_W + CARD_GAP), cards_y, CARD_W, CARD_H);
-            l.cards[k] = card;
-            l.rects[k] = card;
-            // 3px border + 16px padding inside the border-box card.
-            l.swatches[k] = Rect::new(card.x + 19.0, card.y + 19.0, CARD_W - 38.0, 150.0);
-            l.theme_names[k] = Rect::new(card.x + 19.0, c.y + 338.0, CARD_W - 38.0, 24.0);
-            l.theme_descs[k] = Rect::new(card.x + 19.0, c.y + 384.0, CARD_W - 38.0, 60.0);
-        }
-        l.accent_label = Rect::new(c.x, c.y + 498.0, c.w, 24.0);
-        let disc_y = c.y + 541.0;
-        for k in 0..6 {
-            l.rects[4 + k] = Rect::new(c.x + k as f32 * (DISC + DISC_GAP), disc_y, DISC, DISC);
-        }
-        l.accent_name = Rect::new(
-            c.x + 6.0 * (DISC + DISC_GAP) + 12.0,
-            disc_y,
-            (c.w - 6.0 * (DISC + DISC_GAP) - 12.0).max(0.0),
-            DISC,
-        );
-        let seg_y = c.y + 647.0;
+        let seg_y = c.y + 110.0;
         for s in 0..2 {
             let row = Rect::new(c.x, seg_y + s as f32 * (SEG_H + SEG_GAP), c.w, SEG_H);
             l.seg_rows[s] = row;
             let track = Rect::new(c.x + c.w - TRACK_W, row.y + (SEG_H - TRACK_H) * 0.5, TRACK_W, TRACK_H);
             l.seg_tracks[s] = track;
             for o in 0..3 {
-                l.rects[10 + s * 3 + o] = Rect::new(
+                l.rects[s * 3 + o] = Rect::new(
                     track.x + 6.0 + o as f32 * (OPT_W + 8.0),
                     track.y + 6.0,
                     OPT_W,
@@ -558,13 +537,13 @@ impl RootPage {
                 );
             }
         }
-        let toggle_y = c.y + 917.0;
+        let toggle_y = c.y + Self::APP_TOGGLES;
         for s in 0..3 {
             let row = Rect::new(c.x, toggle_y + s as f32 * (TOGGLE_H + SEG_GAP), c.w, TOGGLE_H);
             l.toggle_rows[s] = row;
             l.toggle_descs[s] = Rect::new(c.x, row.y + 69.0, c.w - SW_W - 24.0, 24.0);
             l.toggle_sw[s] = Rect::new(c.x + c.w - SW_W, row.y + 32.0, SW_W, SW_H);
-            l.rects[16 + s] = row;
+            l.rects[6 + s] = row;
         }
         l
     }
@@ -574,15 +553,15 @@ impl RootPage {
     /// scrolling column and its switches sit below the fold.
     fn appearance_max_scroll() -> f32 {
         let c = Self::layout().content;
-        (c.y + 917.0 + 2.0 * 144.0 + 110.0 + 40.0 - 1080.0).max(0.0)
+        (c.y + Self::APP_TOGGLES + 2.0 * 144.0 + 110.0 + 40.0 - 1080.0).max(0.0)
     }
 
-    /// **The Settings family's focus treatment** is the lavender one the rest of the app wears
+    /// **The Settings family's focus treatment** is the amber one the rest of the app wears
     /// (`widgets::focus_plate` on rows and the rail, `widgets::focus_ring` on the round faces).
     /// The mockup's white `.h` outline read as a hard white box around a full-width row from the
     /// couch (owner, 2026-12-16), so nothing in this page draws an outline box any more.
     fn focus_row(p: Painter, rect: Rect) {
-        crate::ui::widgets::focus_plate(p, rect, 14.0);
+        crate::ui::widgets::focus_plate(p, rect, theme::CORNER);
     }
 
     /// One text at a rect, cap-top; the caller's size and ink.
@@ -593,28 +572,6 @@ impl RootPage {
         // face is that exact cut, both weights of it.
         if bold { label = label.face(crate::text::FontRole::InterfaceMedium); }
         label.draw(p, rect);
-    }
-
-    /// The swatch a theme card previews, the mockup's mini page: the sidebar, the hero block
-    /// outlined in the accent and the three cards under it, inset 14 in a 150-high box.
-    fn draw_theme_swatch(p: Painter, sw: Rect, k: usize) {
-        let (top, bot) = theme::theme_swatch(k);
-        p.rect(sw, 12.0, top, bot, 0.0);
-        let wash = theme::with_a(theme::CHROME_TEXT, 0.12);
-        let sidebar = Rect::new(sw.x + 14.0, sw.y + 14.0, 26.0, sw.h - 28.0);
-        p.rect(sidebar, 6.0, wash, wash, 0.0);
-        let bx = sidebar.x + sidebar.w + 10.0;
-        let bw = (sw.x + sw.w - 14.0 - bx).max(0.0);
-        let head = Rect::new(bx, sw.y + 14.0, bw, 50.0);
-        let block = theme::with_a(theme::CHROME_TEXT, 0.08);
-        p.rect(head, 8.0, block, block, 0.0);
-        p.rring(head, 8.0, 2.0, theme::accent());
-        let card = theme::with_a(theme::CHROME_TEXT, 0.14);
-        let cw = (bw - 16.0) / 3.0;
-        for i in 0..3 {
-            let r = Rect::new(bx + i as f32 * (cw + 8.0), head.y + head.h + 10.0, cw, 50.0);
-            p.rect(r, 6.0, card, card, 0.0);
-        }
     }
 
     /// Switch the main column to `stop`'s section (the mockup's `sec`), keeping the cursor where
@@ -829,12 +786,12 @@ impl RootPage {
             // a full-width filled bar (owner, 2026-12-17).
             if is_lit {
                 let bar = Rect::new(plate.x + 12.0, plate.cy() - 16.0, 4.0, 32.0);
-                p.rrect(bar, 2.0, 2.0, theme::accent());
+                p.rrect(bar, 0.0, 0.0, theme::accent());
             }
             if cursor == Some(stop) {
-                crate::ui::widgets::focus_plate(p, plate, 16.0);
+                crate::ui::widgets::focus_plate(p, plate, theme::CORNER);
             }
-            let ink = theme::CHROME_TEXT;
+            let ink = if cursor == Some(stop) { theme::FOCUS_INK } else { theme::CHROME_TEXT };
             let label = Rect::new(
                 label_x,
                 plate.y,
@@ -1215,47 +1172,27 @@ impl RootPage {
     fn appearance_step(&self, i: usize, dir: Dir) -> Step<u32> {
         let mv = |to: usize| Step::Move(FocusKey { entry: self.entry, elem: app_elem(to) });
         match i {
-            0..=3 => match dir {
+            0..=2 => match dir {
                 Dir::Left if i > 0 => mv(i - 1),
-                Dir::Right if i < 3 => mv(i + 1),
-                Dir::Down => mv(4),
+                Dir::Right if i < 2 => mv(i + 1),
+                Dir::Down => mv(3 + i),
                 _ => Step::Edge,
             },
-            4..=9 => {
-                let o = i - 4;
-                match dir {
-                    Dir::Left if o > 0 => mv(i - 1),
-                    Dir::Right if o < 5 => mv(i + 1),
-                    Dir::Up => mv(o.min(3)),
-                    Dir::Down => mv(10 + o.min(2)),
-                    _ => Step::Edge,
-                }
-            }
-            10..=12 => {
-                let o = i - 10;
+            3..=5 => {
+                let o = i - 3;
                 match dir {
                     Dir::Left if o > 0 => mv(i - 1),
                     Dir::Right if o < 2 => mv(i + 1),
-                    Dir::Up => mv(4 + o * 2),
-                    Dir::Down => mv(13 + o),
+                    Dir::Up => mv(o),
+                    Dir::Down => mv(6 + o),
                     _ => Step::Edge,
                 }
             }
-            13..=15 => {
-                let o = i - 13;
-                match dir {
-                    Dir::Left if o > 0 => mv(i - 1),
-                    Dir::Right if o < 2 => mv(i + 1),
-                    Dir::Up => mv(10 + o),
-                    Dir::Down => mv(16 + o),
-                    _ => Step::Edge,
-                }
-            }
-            16..=18 => {
-                let o = i - 16;
+            6..=8 => {
+                let o = i - 6;
                 match dir {
                     Dir::Up if o > 0 => mv(i - 1),
-                    Dir::Up => mv(13),
+                    Dir::Up => mv(3),
                     Dir::Down if o < 2 => mv(i + 1),
                     _ => Step::Edge,
                 }
@@ -1264,7 +1201,7 @@ impl RootPage {
         }
     }
 
-    /// One Apariencia leaf: the lavender focus treatment when the cursor is on it (a ring on the
+    /// One Apariencia leaf: the amber focus treatment when the cursor is on it (a ring on the
     /// round faces, the focus plate on the switch rows), and the stop — only while its rect is
     /// inside the main column's visible box.
     fn appearance_stop(&self, f: &mut DrawFrame<'_, '_, InnerHost>, i: usize, rect: Rect) {
@@ -1274,12 +1211,9 @@ impl RootPage {
         }
         let key = FocusKey { entry: self.entry, elem: app_elem(i) };
         if f.cx.focus.current == Some(key) {
-            // The face each leaf is drawn with: the theme card's 18, the accent disc's 36
-            // (72px circle), the segmented option's 12; a switch row is square.
+            // A choice keeps its own face and wears the ring; a switch row takes the plate.
             let radius = match i {
-                0..=3 => 18.0,
-                4..=9 => 36.0,
-                10..=15 => 12.0,
+                0..=5 => theme::CORNER,
                 _ => 0.0,
             };
             if radius >= 0.5 {
@@ -1305,13 +1239,11 @@ impl RootPage {
         }
         let (reply, rx) = mpsc::channel();
         let cmd = match i {
-            0..=3 => PreferenceCmd::Theme { index: i as u8, reply },
-            4..=9 => PreferenceCmd::Accent { index: APP_ACCENTS[(i - 4).min(5)], reply },
-            10..=12 => PreferenceCmd::TextScale { step: (i - 10) as u8, reply },
-            13..=15 => PreferenceCmd::CardLabels { mode: (i - 13) as u8, reply },
-            16 => PreferenceCmd::BackdropBlur { on: !crate::route::blurred_backdrop(), reply },
-            17 => PreferenceCmd::TrailerAutoplay { on: !crate::route::trailer_autoplay(), reply },
-            18 => PreferenceCmd::ShowClock { on: !crate::route::show_clock(), reply },
+            0..=2 => PreferenceCmd::TextScale { step: i as u8, reply },
+            3..=5 => PreferenceCmd::CardLabels { mode: (i - 3) as u8, reply },
+            6 => PreferenceCmd::BackdropBlur { on: !crate::route::blurred_backdrop(), reply },
+            7 => PreferenceCmd::TrailerAutoplay { on: !crate::route::trailer_autoplay(), reply },
+            8 => PreferenceCmd::ShowClock { on: !crate::route::show_clock(), reply },
             _ => return,
         };
         self.pending = Some(Pending::Local(rx));
@@ -1321,28 +1253,8 @@ impl RootPage {
         fx.invalidate(crate::ui::present::Provenance::Input);
     }
 
-    /// The accent's display name for a `theme::ACCENTS` index (the mockup's own order).
-    fn accent_name(idx: usize) -> String {
-        let name = match idx {
-            1 => crate::i18n::msg::settings_appearance_accent_blue(),
-            2 => crate::i18n::msg::settings_appearance_accent_lime(),
-            3 => crate::i18n::msg::settings_appearance_accent_pink(),
-            4 => crate::i18n::msg::settings_appearance_accent_amber(),
-            5 => crate::i18n::msg::settings_appearance_accent_red(),
-            _ => crate::i18n::msg::settings_appearance_accent_purple(),
-        };
-        let c = theme::ACCENTS[idx.min(5)];
-        format!(
-            "{name} · #{:02X}{:02X}{:02X}",
-            (c[0] * 255.0).round() as u8,
-            (c[1] * 255.0).round() as u8,
-            (c[2] * 255.0).round() as u8
-        )
-    }
-
     /// **The Apariencia panel**, laid out to the mockup's own pixels: the 40px section title,
-    /// Tema (four 311-square cards with their 150-high previews), Color de acento (six 72px
-    /// discs, a 5px white ring on the selected one and its name beside them), two segmented rows
+    /// two segmented rows
     /// and three switches, separated by hairlines and scrolling like the mockup's `main`.
     fn draw_appearance(&self, f: &mut DrawFrame<'_, '_, InnerHost>) {
         let layout = Self::layout();
@@ -1359,7 +1271,6 @@ impl RootPage {
         ));
         let a = Self::appearance_layout(layout.content);
         let at = |r: Rect| Rect::new(r.x, r.y - scroll, r.w, r.h);
-        let dim = theme::with_a(theme::CHROME_TEXT, 0.7);
         Self::draw_run(
             p,
             self.active_section(None).map_or("", |g| g.label()),
@@ -1368,77 +1279,6 @@ impl RootPage {
             theme::TEXT_PRIMARY,
             true,
         );
-        Self::draw_run(
-            p,
-            crate::i18n::msg::settings_appearance_theme(),
-            at(a.theme_label),
-            24,
-            dim,
-            false,
-        );
-        let themes = [
-            (
-                crate::i18n::msg::settings_appearance_theme_jellyfin_dark(),
-                crate::i18n::msg::settings_appearance_theme_jellyfin_dark_detail(),
-            ),
-            (
-                crate::i18n::msg::settings_appearance_theme_black(),
-                crate::i18n::msg::settings_appearance_theme_black_detail(),
-            ),
-            (
-                crate::i18n::msg::settings_appearance_theme_tinted(),
-                crate::i18n::msg::settings_appearance_theme_tinted_detail(),
-            ),
-            (
-                crate::i18n::msg::settings_appearance_theme_ambient(),
-                crate::i18n::msg::settings_appearance_theme_ambient_detail(),
-            ),
-        ];
-        let sel_theme = theme::theme_index() as usize;
-        let card_fill = theme::with_a(theme::CHROME_TEXT, 0.05);
-        for k in 0..4 {
-            let card = at(a.cards[k]);
-            p.rect(card, 18.0, card_fill, card_fill, 0.0);
-            if k == sel_theme {
-                p.rring(card, 18.0, 3.0, theme::accent());
-            }
-            Self::draw_theme_swatch(p, at(a.swatches[k]), k);
-            Self::draw_run(p, themes[k].0, at(a.theme_names[k]), 24, theme::CHROME_TEXT, true);
-            // The reference's second line wraps inside the card (20/30, two lines at most).
-            crate::ui::text_view::TextView::new(themes[k].1, 20, dim)
-                .with_measure(f.measure)
-                .leading(30.0)
-                .max_lines(2)
-                .draw(p, at(a.theme_descs[k]));
-            self.appearance_stop(f, k, card);
-        }
-        Self::draw_run(
-            p,
-            crate::i18n::msg::settings_appearance_accent(),
-            at(a.accent_label),
-            24,
-            dim,
-            false,
-        );
-        let sel_acc = theme::accent_index() as usize;
-        for k in 0..6 {
-            let idx = APP_ACCENTS[k] as usize;
-            let r = at(a.rects[4 + k]);
-            let col = theme::ACCENTS[idx];
-            if idx == sel_acc {
-                // The reference's `.h` ring: 5px of white inside the 72px disc.
-                p.rect(r, 36.0, theme::CHROME_TEXT, theme::CHROME_TEXT, 0.0);
-                p.rect(r.inset(5.0), 31.0, col, col, 0.0);
-            } else {
-                p.rect(r, 36.0, col, col, 0.0);
-            }
-            self.appearance_stop(f, 4 + k, r);
-        }
-        if let Ok(cs) = std::ffi::CString::new(Self::accent_name(sel_acc)) {
-            crate::ui::label::Label::new(cs.as_ptr(), 24, theme::CHROME_TEXT)
-                .v(crate::ui::label::VAlign::Middle)
-                .draw(p, at(a.accent_name));
-        }
         let seg_labels = [
             crate::i18n::msg::settings_appearance_text_size(),
             crate::i18n::msg::settings_appearance_card_labels(),
@@ -1470,12 +1310,12 @@ impl RootPage {
                     .draw(p, Rect::new(row.x, row.y + 19.0, row.w - 440.0, 64.0));
             }
             let tr = at(a.seg_tracks[s]);
-            p.rect(tr, 16.0, track, track, 0.0);
+            p.rect(tr, theme::CORNER, track, track, 0.0);
             for o in 0..3 {
-                let r = at(a.rects[10 + s * 3 + o]);
+                let r = at(a.rects[s * 3 + o]);
                 let on = seg_sel[s] == o;
                 if on {
-                    p.rect(r, 12.0, theme::accent(), theme::accent(), 0.0);
+                    p.rect(r, theme::CORNER, theme::accent(), theme::accent(), 0.0);
                 }
                 let ink = if on { theme::ink_on_accent() } else { theme::CHROME_TEXT };
                 if let Ok(cs) = std::ffi::CString::new(seg_opts[s][o]) {
@@ -1484,7 +1324,7 @@ impl RootPage {
                         .v(crate::ui::label::VAlign::Middle)
                         .draw(p, r);
                 }
-                self.appearance_stop(f, 10 + s * 3 + o, r);
+                self.appearance_stop(f, s * 3 + o, r);
             }
         }
         let toggles = [
@@ -1508,24 +1348,23 @@ impl RootPage {
         for s in 0..3 {
             let row = at(a.toggle_rows[s]);
             p.rect(Rect::new(row.x, row.y, row.w, 1.0), 0.0, line, line, 0.0);
+            let focused = f.cx.focus.current == Some(FocusKey { entry: self.entry, elem: app_elem(6 + s) });
+            let (ink, quiet) = if focused { (theme::FOCUS_INK, theme::FOCUS_INK) } else { (theme::CHROME_TEXT, soft) };
             // The focus plate goes UNDER the row's own ink: it is the row's ground, the way the
             // hand-drawn rows in `draw_rows` paint their plate before their label.
-            self.appearance_stop(f, 16 + s, row);
+            self.appearance_stop(f, 6 + s, row);
             Self::draw_run(
                 p,
                 toggles[s].0,
                 Rect::new(row.x, row.y + 29.0, row.w - 108.0, 26.0),
                 26,
-                theme::CHROME_TEXT,
+                ink,
                 false,
             );
-            Self::draw_run(p, toggles[s].1, at(a.toggle_descs[s]), 20, soft, false);
+            Self::draw_run(p, toggles[s].1, at(a.toggle_descs[s]), 20, quiet, false);
             let sw = at(a.toggle_sw[s]);
             let on = toggles[s].2;
-            let track_col = if on { theme::accent() } else { theme::with_a(theme::CHROME_TEXT, 0.2) };
-            p.rect(sw, 23.0, track_col, track_col, 0.0);
-            let kx = sw.x + if on { 43.0 } else { 5.0 };
-            p.rect(Rect::new(kx, sw.y + 5.0, 36.0, 36.0), 18.0, theme::CHROME_TEXT, theme::CHROME_TEXT, 0.0);
+            draw_switch(p, sw, on, focused);
         }
     }
 
@@ -2255,7 +2094,10 @@ impl RootPage {
             if focused {
                 Self::focus_row(p, rect);
             }
-            let ink = if row.dim {
+            let (quiet, plain) = if focused { (theme::FOCUS_INK, theme::FOCUS_INK) } else { (dim, theme::CHROME_TEXT) };
+            let ink = if focused {
+                theme::FOCUS_INK
+            } else if row.dim {
                 dim
             } else if row.destructive {
                 theme::ACCENTS[5]
@@ -2267,22 +2109,19 @@ impl RootPage {
             const ROW_PAD_X: f32 = 24.0;
             Self::draw_run(p, &row.label, Rect::new(rect.x + ROW_PAD_X, rect.y + 29.0, rect.w - 260.0 - ROW_PAD_X, 26.0), 26, ink, false);
             if !row.detail.is_empty() {
-                Self::draw_run(p, &row.detail, Rect::new(rect.x + ROW_PAD_X, rect.y + 69.0, rect.w - 260.0 - ROW_PAD_X, 20.0), 20, dim, false);
+                Self::draw_run(p, &row.detail, Rect::new(rect.x + ROW_PAD_X, rect.y + 69.0, rect.w - 260.0 - ROW_PAD_X, 20.0), 20, quiet, false);
             }
             if let Some(on) = row.toggle {
                 // The mockup's switch, the same 84x46 as Apariencia's.
                 let sw = Rect::new(rect.x + rect.w - ROW_PAD_X - 84.0, rect.y + 32.5, 84.0, 46.0);
-                let track_col = if on { theme::accent() } else { theme::with_a(theme::CHROME_TEXT, 0.2) };
-                p.rect(sw, 23.0, track_col, track_col, 0.0);
-                let kx = sw.x + if on { 43.0 } else { 5.0 };
-                p.rect(Rect::new(kx, sw.y + 5.0, 36.0, 36.0), 18.0, theme::CHROME_TEXT, theme::CHROME_TEXT, 0.0);
+                draw_switch(p, sw, on, focused);
             } else {
                 let mid = rect.y + 19.0 + 73.0 * 0.5;
                 let mut x = rect.x + rect.w - ROW_PAD_X;
                 if let Some(icon) = row.ticon {
                     let isz = 24.0;
                     x -= isz;
-                    crate::ui::icons::draw(p, icon, Rect::new(x, mid - isz * 0.5, isz, isz), theme::CHROME_TEXT);
+                    crate::ui::icons::draw(p, icon, Rect::new(x, mid - isz * 0.5, isz, isz), plain);
                     x -= 16.0;
                 }
                 if row.status {
@@ -2292,7 +2131,7 @@ impl RootPage {
                     x -= 10.0;
                 }
                 if let Some(value) = &row.value {
-                    let vink = if row.dim || row.value_dim { dim } else { theme::CHROME_TEXT };
+                    let vink = if row.dim || row.value_dim { quiet } else { plain };
                     if let Ok(cs) = std::ffi::CString::new(value.as_str()) {
                         crate::ui::label::Label::new(cs.as_ptr(), 24, vink)
                             .h(crate::ui::label::HAlign::Right)
@@ -2965,7 +2804,7 @@ mod tests {
         Focusable::<InnerHost>::groups(&page, &context(0), &mut groups);
         assert_eq!(groups.len(), 2, "Apariencia's controls and the rail");
         assert_eq!(groups[0].id, APPEARANCE);
-        assert_eq!(groups[0].len, APP_LEN, "four themes, six accents, two trios, three switches");
+        assert_eq!(groups[0].len, APP_LEN, "two trios and three switches");
         assert_eq!(groups[1].id, RAIL);
         // A ROW still answers the rows' group, and no row's element is a stop.
         on_section(&mut page, Group::Account);
@@ -3206,44 +3045,8 @@ mod tests {
         assert_eq!(shared.y, content.y + 15.0, "the reference's cap top: 167 at a 152 content top");
     }
 
-    /// **The selected theme card wears the accent as a BORDER, not as its ground**: the mockup's
-    /// card is `background: rgba(255,255,255,0.05); border: 3px solid <accent>`. Flooding the
-    /// plate with the accent and then painting a 5% white inset over it left the card violet. One
-    /// ground fill on the full card and one 3px accent ring on the selected card only.
-    #[test]
-    fn the_selected_theme_card_is_a_translucent_plate_with_an_accent_ring() {
-        let _serial = crate::testlock::serial();
-        let _session = crate::server::session::TempSession::new("theme-card-ring");
-        let mut page = RootPage::new(EntryId(0));
-        on_section(&mut page, Group::Appearance);
-        let cx = context(rail_elem(Group::Appearance.index()));
-        let log = crate::ui::draw_census::capture(|| {
-            let mut f = crate::ui::screen::DrawFrame::new(&cx, crate::ui::Painter::recording());
-            crate::gfx::without_frame_clear(|| Screen::<InnerHost>::draw(&mut page, &mut f));
-        });
-        let cards = RootPage::appearance_layout(RootPage::layout().content).cards;
-        let sel = crate::ui::theme::theme_index() as usize;
-        let same = |r: &Rect, c: Rect| {
-            (r.x - c.x).abs() < 0.01
-                && (r.y - c.y).abs() < 0.01
-                && (r.w - c.w).abs() < 0.01
-                && (r.h - c.h).abs() < 0.01
-        };
-        for (k, card) in cards.iter().enumerate() {
-            let fills = log.iter().filter(|(tag, r)| *tag == 1 && same(r, *card)).count();
-            let rings = log.iter().filter(|(tag, r)| *tag == 3 && same(r, *card)).count();
-            assert_eq!(fills, 1, "card {k}: one ground fill, no accent plate under an inset plate");
-            assert_eq!(
-                rings,
-                usize::from(k == sel),
-                "card {k}: the accent is a 3px ring on the selected card only"
-            );
-        }
-    }
-
-    /// **The focus ring follows the face's border-radius** and is the lavender ring, not a white
-    /// box: a theme card, an accent disc and a segmented option wear a rounded ring at 3px + 2px
-    /// offset around the face, never a square around a round face (owner, 2026-12-16).
+    /// **On a segmented option the cursor is a ring**, outside the face, because the amber fill
+    /// already says which option is chosen.
     #[test]
     fn the_focus_outline_follows_each_rounded_control() {
         let _serial = crate::testlock::serial();
@@ -3259,7 +3062,7 @@ mod tests {
                 && (r.w - c.w).abs() < 0.01
                 && (r.h - c.h).abs() < 0.01
         };
-        for (i, rect) in [(0usize, a.cards[0]), (4, a.rects[4]), (10, a.rects[10])] {
+        for (i, rect) in [(0usize, a.rects[0]), (4, a.rects[4])] {
             let cx = context(app_elem(i));
             let log = crate::ui::draw_census::capture(|| {
                 let mut f = crate::ui::screen::DrawFrame::new(&cx, crate::ui::Painter::recording());
@@ -3276,13 +3079,13 @@ mod tests {
         }
     }
 
-    /// **A focused row lights as the lavender plate, never the mockup's white outline box**: the
+    /// **A focused row lights as the amber plate, never the mockup's white outline box**: the
     /// owner's 2026-12-16 complaint ("el hover ese que es un cuadro blanco es horrible") retired
     /// the `.h` outline on the full-width rows of Settings and the servers list. The row's focus is
-    /// one plate fill (tag 1) and one rim (tag 3) on `row.inset(2)`, with no outline strips at the
+    /// one plate fill (tag 1) and no rim (tag 3) on `row.inset(2)`, with no outline strips at the
     /// old outer frame.
     #[test]
-    fn a_focused_row_lights_as_a_lavender_plate_not_a_white_box() {
+    fn a_focused_row_lights_as_a_filled_plate_not_an_outline() {
         let _serial = crate::testlock::serial();
         let _session = crate::server::session::TempSession::new("row-focus-plate");
         let mut page = RootPage::new(EntryId(0));
@@ -3303,12 +3106,12 @@ mod tests {
         assert_eq!(
             log.iter().filter(|(tag, r)| *tag == 1 && same(r, plate)).count(),
             1,
-            "one lavender plate fill on the row"
+            "one plate fill on the row"
         );
         assert_eq!(
             log.iter().filter(|(tag, r)| *tag == 3 && same(r, plate)).count(),
-            1,
-            "one lavender rim on the plate"
+            0,
+            "the fill is the mark: no rim round it"
         );
         let ring = theme::CONTROL_FOCUS_W;
         let strips = log
@@ -3341,8 +3144,6 @@ mod tests {
             assert_eq!(handled, Handled::Yes, "leaf {i} is the page's press");
             let kind = out.into_iter().find_map(|st| match &st.fx {
                 Fx::App(AppFx::Preferences(cmd)) => Some(match cmd {
-                    PreferenceCmd::Theme { .. } => "theme",
-                    PreferenceCmd::Accent { .. } => "accent",
                     PreferenceCmd::TextScale { .. } => "text",
                     PreferenceCmd::CardLabels { .. } => "labels",
                     PreferenceCmd::BackdropBlur { .. } => "blur",
@@ -3354,18 +3155,12 @@ mod tests {
             });
             seen.push(kind.expect("every appearance control emits a preference command"));
         }
-        assert_eq!(&seen[0..4], &["theme", "theme", "theme", "theme"]);
-        assert_eq!(&seen[4..10], &["accent", "accent", "accent", "accent", "accent", "accent"]);
-        assert_eq!(&seen[10..13], &["text", "text", "text"]);
-        assert_eq!(&seen[13..16], &["labels", "labels", "labels"]);
-        assert_eq!(&seen[16..19], &["blur", "trailer", "clock"]);
+        assert_eq!(&seen[..], &["text", "text", "text", "labels", "labels", "labels", "blur", "trailer", "clock"]);
         let moved = |i, dir| page.appearance_step(i, dir);
         assert!(matches!(moved(0, Dir::Right), Step::Move(FocusKey { elem, .. }) if elem == app_elem(1)));
-        assert!(matches!(moved(0, Dir::Down), Step::Move(FocusKey { elem, .. }) if elem == app_elem(4)));
-        assert!(matches!(moved(4, Dir::Down), Step::Move(FocusKey { elem, .. }) if elem == app_elem(10)));
-        assert!(matches!(moved(10, Dir::Down), Step::Move(FocusKey { elem, .. }) if elem == app_elem(13)));
-        assert!(matches!(moved(13, Dir::Down), Step::Move(FocusKey { elem, .. }) if elem == app_elem(16)));
-        assert!(matches!(moved(18, Dir::Down), Step::Edge));
+        assert!(matches!(moved(0, Dir::Down), Step::Move(FocusKey { elem, .. }) if elem == app_elem(3)));
+        assert!(matches!(moved(3, Dir::Down), Step::Move(FocusKey { elem, .. }) if elem == app_elem(6)));
+        assert!(matches!(moved(8, Dir::Down), Step::Edge));
         assert!(matches!(moved(2, Dir::Up), Step::Edge));
     }
 }

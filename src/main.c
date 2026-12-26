@@ -29,7 +29,7 @@ extern int butaca_run(const char *launch_params);  /* Rust app core (no creds an
 extern void butaca_crash_write_image_marker(int fd); /* identify this binary in the append-only log (crashtrace.c) */
 
 /* Where this INSTALL's runtime files live — `/tmp/butaca-events.log` for the app users get,
- * `/tmp/com.butaca.debug/butaca-events.log` for a developer build installed beside it.
+ * `/tmp/com.autoflix.debug/butaca-events.log` for a developer build installed beside it.
  *
  * The answer comes from Rust (`butaca_runtime_path`, rust-modules/src/paths.rs) rather than from a
  * literal here, and that is the whole point: this file opens three logs before a single line of

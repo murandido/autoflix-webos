@@ -844,7 +844,7 @@ mod tests {
 
         // Mid-episode: the episode, not the minutes - and season 2 episode 3, never the swap. The
         // generated signature takes (episode, season) ALPHABETICALLY, not in template order, so
-        // getting it backwards would be silent. Asserted in all three shipped languages because the
+        // getting it backwards would be silent. Asserted in every shipped language because the
         // initials are a translation: Spanish abbreviates "Temporada", English "Season", and
         // Belarusian keeps the Latin pair because Сезон and Серыя share an initial.
         let mid = show(Some(ep(2, 3, 2_760_000)));
@@ -852,6 +852,7 @@ mod tests {
             (crate::i18n::Preference::En, "S2:E3"),
             (crate::i18n::Preference::Es, "T2:E3"),
             (crate::i18n::Preference::Be, "S2:E3"),
+            (crate::i18n::Preference::Pt, "T2:E3"),
         ] {
             let _guard = crate::i18n::language_on_this_thread_for_test(preference);
             assert_eq!(play_label(&mid), want, "{preference:?}");

@@ -130,6 +130,9 @@ pub(crate) enum FontRole {
     /// so drawing it at 15 renders 14.5px — the reference's subtitle exactly — and at 14 renders
     /// 13.53, its 13.5px card line. One file, two exact sizes.
     InterfaceSubTight = 7,
+    /// **The handwriting**: Permanent Marker, for what somebody wrote on a label or a strip of
+    /// tape ([`crate::ui::label_card`]). Never for anything printed.
+    Marker = 8,
 }
 
 impl FontRole {
@@ -138,17 +141,18 @@ impl FontRole {
     /// [`inter_font`], never here.
     fn files(self) -> (&'static str, &'static str) {
         match self {
-            FontRole::Interface => ("appfont-poppins-400.ttf", "appfont-poppins-700.ttf"),
-            FontRole::Display => ("appfont-poppins-600.ttf", "appfont-poppins-700.ttf"),
+            FontRole::Interface => ("appfont-archivo-400.ttf", "appfont-archivo-700.ttf"),
+            FontRole::Display => ("appfont-archivo-titulo-800.ttf", "appfont-archivo-titulo-800.ttf"),
             // One cut, so a bold run keeps the same 600 rather than jumping to 700.
-            FontRole::InterfaceMedium => ("appfont-poppins-600.ttf", "appfont-poppins-600.ttf"),
+            FontRole::InterfaceMedium => ("appfont-archivo-600.ttf", "appfont-archivo-600.ttf"),
             // Ditto: the brand has one optical size and one weight.
-            FontRole::Brand => ("appfont-poppins-600.ttf", "appfont-poppins-600.ttf"),
-            FontRole::Clock => ("appfont-poppins-600.ttf", "appfont-poppins-600.ttf"),
-            FontRole::Avatar => ("appfont-poppins-600.ttf", "appfont-poppins-600.ttf"),
-            FontRole::InterfaceSub => ("appfont-poppins-500.ttf", "appfont-poppins-500.ttf"),
+            FontRole::Brand => ("appfont-archivo-600.ttf", "appfont-archivo-600.ttf"),
+            FontRole::Clock => ("appfont-archivo-600.ttf", "appfont-archivo-600.ttf"),
+            FontRole::Avatar => ("appfont-archivo-800.ttf", "appfont-archivo-800.ttf"),
+            FontRole::Marker => ("appfont-marker.ttf", "appfont-marker.ttf"),
+            FontRole::InterfaceSub => ("appfont-archivo-500.ttf", "appfont-archivo-500.ttf"),
             FontRole::InterfaceSubTight => {
-                ("appfont-manrope-500-sub.ttf", "appfont-manrope-500-sub.ttf")
+                ("appfont-archivo-500.ttf", "appfont-archivo-500.ttf")
             }
         }
     }
@@ -327,7 +331,7 @@ static mut FONTS_B: [[*mut TtfFont; FONT_SLOTS]; FONT_ROLES] =
 /// How many [`FontRole`] variants exist — the arrays above index by discriminant, so this is the
 /// one place the count is written and `font_at`'s bound is a debug assertion rather than a panic on
 /// the set (it was a hard index when a fourth role arrived, 2026-11-25).
-const FONT_ROLES: usize = 8;
+const FONT_ROLES: usize = 9;
 /// The retained Inter fallback face, one per pixel size, per weight. Shared by both roles behind
 /// their own primary face, so a role never opens it until a codepoint actually needs it.
 static mut FONTS_INTER: [*mut TtfFont; FONT_SLOTS] = [std::ptr::null_mut(); FONT_SLOTS];

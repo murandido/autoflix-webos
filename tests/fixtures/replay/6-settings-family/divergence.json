@@ -1,9 +1,0 @@
-{
-  "expected": "0xd8e632a4c546071c",
-  "first_frame": 643,
-  "from_state_fp": 13135518034671178006,
-  "got": "0xe6126bdd56ffecc5",
-  "preceding_event_kinds": [],
-  "reason": "Settings subpages now publish the leading Back mark in the shared strip row; the recorded state moved with the strip vocabulary",
-  "to_state_fp": 13135518034671178006
-}

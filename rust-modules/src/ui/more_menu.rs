@@ -218,7 +218,7 @@ impl MoreMenuState {
             .alpha(appear)
             .translate(0.0, 16.0 * (1.0 - appear));
         let r = self.panel_rect();
-        p.rect(r, 24.0, theme::panel_top(), theme::panel_bot(), 0.0);
+        p.rect(r, theme::CORNER, theme::panel_top(), theme::panel_bot(), 0.0);
         self.table.draw(p, r, measure);
     }
 }
@@ -753,7 +753,7 @@ mod focus_tests {
         use crate::i18n::{language_on_this_thread_for_test, Preference};
         let ps = crate::route::PlaybackSession::default();
         let mut out = Vec::new();
-        for language in [Preference::En, Preference::Es, Preference::Be] {
+        for language in [Preference::En, Preference::Es, Preference::Be, Preference::Pt] {
             let _guard = language_on_this_thread_for_test(language);
             let menu = MoreMenuState::new(&ps);
             out.extend(menu.table.elided_rows(PANEL_W, &ShippedMeasure, HEADROOM)

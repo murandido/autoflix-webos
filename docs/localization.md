@@ -1,12 +1,12 @@
 # Help translate Butaca
 
-Butaca's interface is available in English, Spanish and Belarusian (official Cyrillic
-orthography). Help improve a translation or contribute another language through a pull request
+Butaca's interface is available in English, Spanish, Belarusian (official Cyrillic
+orthography) and Brazilian Portuguese. Help improve a translation or contribute another language through a pull request
 at the upstream project page.
 
 ## Translate a message
 
-Catalogs live in `locales/en`, `locales/es` and `locales/be`, split by UI area. English is the
+Catalogs live in `locales/en`, `locales/es`, `locales/be` and `locales/pt`, split by UI area. English is the
 source: each scoped, stable key has a `value`, translator `description`, and optional typed
 `args`. The other languages contain the same keys with translated string or plural values.
 The compiler combines each language's files; file names organize ownership, not message identity.
@@ -39,7 +39,7 @@ Double braces (`{{` and `}}`) render literal braces. A placeholder accepts `str`
 integers are formatted with the TV's regional settings. A plural message's `count` selects a
 CLDR cardinal category for the UI language. Other arguments must appear in every form; count
 may be omitted when the form spells it out. Belarusian needs `one`, `few`, `many`, and `other`;
-Spanish needs `one`, `many`, and `other`; English needs `one` and `other`.
+Spanish and Portuguese need `one`, `many`, and `other`; English needs `one` and `other`.
 
 Use readable, natural wording. Belarusian switch labels use `Укл.` and `Выкл.`. Preserve the meaning of consent and privacy disclosures exactly.
 Third-party license texts stay verbatim. Screenshots of the affected screen help reviewers assess
@@ -61,7 +61,7 @@ the Library's TYPE menu, and the
 collection page's meta line and season marks. When one of these tests fails, shorten
 the wording; do not abbreviate it past readability.
 
-Review the affected screens with the desktop simulator. `BUTACA_LOCALE=es`, `be` or `en`
+Review the affected screens with the desktop simulator. `BUTACA_LOCALE=es`, `be`, `pt` or `en`
 selects a language for a simulator launch; `BUTACA_FORMAT_LOCALE=de-DE` exercises separate
 regional formatting. `BUTACA_LOCALE=qps-ploc` expands and accents text to reveal cramped
 layouts. These environment overrides do not operate in the shipping TV build.

@@ -44,7 +44,7 @@ use crate::ui::{theme, Rect};
 /// The panel's width. One column of language + codec lines.
 const PANEL_W: f32 = 520.0;
 /// The pinned ~20px corner radius, the item menu's and the alt-sources panel's.
-const PANEL_RAD: f32 = 20.0;
+const PANEL_RAD: f32 = crate::ui::theme::CORNER;
 /// How far the panel rises into place, the one number the whole panel family shares.
 const RISE: f32 = crate::ui::popover::Popover::RISE;
 

@@ -2493,7 +2493,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
         }
         let hero_vis = hero_alpha(self.scroll.pos, HERO_FADE);
         if hero_vis > 0.01 {
-            self.draw_hero(p.translate(0.0, -self.scroll.pos).alpha(hero_vis), f, d, nav_page_alpha);
+            self.draw_hero(p.translate(0.0, -self.scroll.pos).alpha(hero_vis), f, d);
         }
         if let Some(d) = d {
             self.draw_compact_title(p, d, hero_vis, f.measure);
@@ -2774,6 +2774,14 @@ impl DetailScreen {
             );
         }
         if visible > 0.01 {
+            // The header's controls and clock stand on the picture's top edge, which can be a sky.
+            p.rect(
+                Rect::new(0.0, 0.0, crate::ui::consts::SCR_W, crate::ui::detail_layout::HERO_TOP),
+                0.0,
+                theme::scrim(0.85 * visible),
+                theme::scrim(0.35 * visible),
+                0.0,
+            );
             crate::ui::widgets::hero_scrim(
                 p,
                 visible * self.preview_field,
@@ -2787,7 +2795,7 @@ impl DetailScreen {
         }
     }
 
-    fn draw_hero<H: ContentLike + crate::screens::registry::MetadataLike>(&self, p: Painter, cx: &Cx<'_, H>, d: Option<&Detail>, nav_page_alpha: f32) {
+    fn draw_hero<H: ContentLike + crate::screens::registry::MetadataLike>(&self, p: Painter, cx: &Cx<'_, H>, d: Option<&Detail>) {
         let meta = H::metadata(cx);
         let measure = cx.measure;
         use crate::ui::detail_layout::HERO_TEXT_W;
@@ -2803,32 +2811,13 @@ impl DetailScreen {
         // along the SQUARE of the intended curve instead of the same rate as the logo/title.
         let synopsis_alpha = p.alpha(self.preview_synopsis);
 
-        // **The title is PLAIN BOLD TYPE, aligned on the poster's head** (the owner's 2026-11-10
-        // pass, asked three times: "quita el nombre de la peli en logo y ponlo en negrita",
-        // "alinea el texto arriba"). There is no `HeroLogo` here any more: a clearLogo arrived
-        // asynchronously and its band height depended on a texture, which is exactly what kept the
-        // copy from starting on a known line. Now the band is one `size::HERO` line whose HEAD is
-        // the poster's head, so the title and the identity row hang from a constant.
-        let title_band = Rect::new(
+        crate::ui::label_card::draw_title_band(
+            chrome,
+            crate::ui::detail_layout::TITLE_BAND,
             crate::ui::detail_layout::HERO_TEXT_X,
-            crate::ui::detail_layout::TITLE_BOTTOM - crate::ui::detail_layout::TITLE_BAND_H,
-            HERO_TEXT_W,
-            crate::ui::detail_layout::TITLE_BAND_H,
+            title,
+            measure,
         );
-        // **A title that does not fit its band is elided, not spilled.** `Label` draws the run it
-        // is given from the band's leading edge and nothing clips it, so an episode title at
-        // `size::HERO` ran off the right edge of the screen ("The Case of the Cunningham Heritag").
-        // The band is one line by construction (`TITLE_BAND_H`), and the whole title is in the
-        // page's own copy below, so the head elides.
-        let title = crate::text::elide_by(title, HERO_TEXT_W, false, |s| {
-            measure.width_str(s, theme::size::HERO, true)
-        });
-        if let Ok(cs) = std::ffi::CString::new(title) {
-            crate::ui::label::Label::new(cs.as_ptr(), theme::size::HERO, theme::TEXT_PRIMARY)
-                .bold()
-                .v(crate::ui::label::VAlign::Baseline)
-                .draw(chrome, title_band);
-        }
 
         // **The poster column.** 540x810, bottom-aligned under the top bar (the owner's pass:
         // "que ocupe el 75% de la pantalla"). It steps aside for a playing trailer preview, which
@@ -2841,43 +2830,46 @@ impl DetailScreen {
             // 16:9 (`hero_art`), because squeezing it into the 2:3 column cut the frame (#509).
             if let Some(d) = d.filter(|d| d.kind != "episode" && !d.thumb.is_empty()) {
                 // This branch excludes episodes, so the art is always poster-shaped.
-                crate::ui::card_row::draw_tile(
+                crate::ui::widgets::card(
                     chrome,
+                    crate::ui::detail_layout::hero_art(0),
                     crate::ui::widgets::Art::Thumb {
                         sid: d.sid,
                         key: &d.thumb,
                         res: (440, 660),
                     },
-                    crate::ui::detail_layout::hero_art(0),
+                    theme::CORNER,
+                    false,
                     1.0,
-                    &crate::ui::card_row::RowStyle::HOME,
-                    None,
+                    0.0,
                 );
             } else if let Some(m) = self.selected() {
-                crate::ui::card_row::draw_tile(
+                crate::ui::widgets::card(
                     chrome,
+                    crate::ui::detail_layout::hero_art(m.kind),
                     crate::ui::widgets::Art::Thumb {
                         sid: m.sid,
                         key: &m.thumb,
                         res: (440, 660),
                     },
-                    crate::ui::detail_layout::hero_art(m.kind),
+                    theme::CORNER,
+                    false,
                     1.0,
-                    &crate::ui::card_row::RowStyle::HOME,
-                    None,
+                    0.0,
                 );
             } else if let Some(d) = d.filter(|d| d.kind == "episode" && !d.thumb.is_empty()) {
-                crate::ui::card_row::draw_tile(
+                crate::ui::widgets::card(
                     chrome,
+                    crate::ui::detail_layout::hero_art(3),
                     crate::ui::widgets::Art::Thumb {
                         sid: d.sid,
                         key: &d.thumb,
                         res: (440, 660),
                     },
-                    crate::ui::detail_layout::hero_art(3),
+                    theme::CORNER,
+                    false,
                     1.0,
-                    &crate::ui::card_row::RowStyle::HOME,
-                    None,
+                    0.0,
                 );
             }
         }
@@ -2942,7 +2934,7 @@ impl DetailScreen {
         // focus there — `hero::focusable` keeps Play legitimate, so the engine has somewhere to
         // stand and the page does not scroll itself into the sections below — it simply fades out
         // with `chrome`, like everything else the page owns.
-        self.draw_buttons(chrome, cx, chain.btn_y, nav_page_alpha);
+        self.draw_buttons(chrome, cx, chain.btn_y);
         // The hint that UP is there — since 2026-09-18 a third element on the HEADER line rather
         // than page furniture under the action row: centred on the screen, vertically centred on
         // the same row the preview-shrunk logo/title occupies (`PREVIEW_LOGO_Y`/`compact_band`),
@@ -3087,7 +3079,7 @@ impl DetailScreen {
         }
     }
 
-    fn draw_buttons<H: ContentLike + crate::screens::registry::MetadataLike>(&self, p: Painter, cx: &Cx<'_, H>, y: f32, nav_page_alpha: f32) {
+    fn draw_buttons<H: ContentLike + crate::screens::registry::MetadataLike>(&self, p: Painter, cx: &Cx<'_, H>, y: f32) {
         let meta = H::metadata(cx);
         let set = self.hero_set(meta);
         let widths = hero::hero_widths(cx.measure, &self.play_label(meta));
@@ -3098,24 +3090,7 @@ impl DetailScreen {
         // fades every button through `chrome`'s `preview_chrome` alpha (`draw_hero`), and cutting
         // four of the five pills here a frame early defeats that fade before it can be seen.
         let (controls, n) = hero::hero_ctls(set);
-        let last = hero::hero_btn_rect_at(set, n.saturating_sub(1), y, widths);
-        let row = [
-            crate::ui::detail_layout::HERO_TEXT_X,
-            y - self.scroll.pos,
-            last.x + last.w - crate::ui::detail_layout::HERO_TEXT_X,
-            hero::CD,
-        ];
         let picture = crate::player::preview::view().picture;
-        // A text-recording pass (the transition's prewarm, or a headless sweep) drew no pixels
-        // under this row, so a read-back there would sample some other page's ground.
-        let may_read = !picture
-            && !p.is_recording()
-            && may_sample_control_ground(nav_page_alpha, hero_alpha(self.scroll.pos, HERO_FADE));
-        // **The lit face is the ONE chrome tone, not an ambient derivation** (the owner's
-        // 2026-11-10 pass names it: "#7373CB"). Sampling the artwork used to tint the focused
-        // control with whatever poster was behind it, which is why the colour never matched the
-        // one that was asked for. The ground is still sampled for the idle/spent roles.
-        let _ = (row, may_read);
         let palette = ControlPalette::lit();
         let ground = if picture {
             ControlGround::Unkeyed
@@ -3385,39 +3360,11 @@ fn play_resume_ns(from_start: bool, resume_ms: i64, duration_ms: i64) -> i64 {
 /// The vertical offset centres one CAPTION cap band on the row, so the word sits on the discs'
 /// optical line rather than on their box's.
 
-/// Is it safe to sample the panel behind the hero buttons for the ambient control palette this
-/// frame (spec §14 phase 8)? Only once BOTH the route-level nav dip (`nav_page_alpha`,
-/// `DrawFrame::nav_page_alpha` — replaces the old live `ui::nav::page_alpha()` read) and the
-/// hero's own scroll fade have fully settled — a frame either is still fading through is not a
-/// stable backdrop to sample: `sample_control_ground` caches its result across frames
-/// (`CONTROL_GROUND_SAMPLE_EVERY`), so a sample taken mid-transition would be read back for
-/// several frames after the transition ends, on a real device screen this cannot be tested on.
-fn may_sample_control_ground(nav_page_alpha: f32, hero_alpha: f32) -> bool {
-    nav_page_alpha >= 0.999 && hero_alpha > 0.99
-}
-
 fn ease(value: &mut f32, target: f32, dt: f32) -> bool {
     let next = *value + (target - *value) * (dt / 0.35).clamp(0.0, 1.0);
     let moved = (next - *value).abs() > 0.001;
     *value = next;
     moved
-}
-
-#[cfg(test)]
-mod may_sample_control_ground_tests {
-    use super::may_sample_control_ground;
-
-    #[test]
-    fn requires_both_the_route_dip_and_the_hero_fade_to_have_settled() {
-        assert!(may_sample_control_ground(1.0, 1.0), "fully settled: safe to sample");
-        assert!(!may_sample_control_ground(0.5, 1.0), "a route change in flight must not sample");
-        assert!(!may_sample_control_ground(1.0, 0.5), "a scrolling hero must not sample either");
-        assert!(!may_sample_control_ground(0.5, 0.5), "neither settled: must not sample");
-        // the exact thresholds this frame's caller passes in, at their boundary
-        assert!(!may_sample_control_ground(0.998, 1.0));
-        assert!(may_sample_control_ground(0.999, 1.0));
-        assert!(!may_sample_control_ground(1.0, 0.99));
-    }
 }
 
 fn hero_blurb<'a>(

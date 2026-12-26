@@ -57,14 +57,14 @@ pub(crate) const ENV_STEERABLE: bool = cfg!(feature = "hostsim");
 ///
 /// It is a FALLBACK and a comparison value — never the answer on its own. See [`app_id`]: which
 /// app this process is depends on where it was installed, not on what it was compiled with.
-pub(crate) const STABLE_APP_ID: &str = "com.butaca";
+pub(crate) const STABLE_APP_ID: &str = "com.autoflix";
 
 /// The Developer Mode install dir. Only a last-resort fallback now — it is what the app used to
 /// hardcode, so it keeps the historical behaviour if `/proc` is somehow unreadable.
-const LEGACY_APP_DIR: &str = "/media/developer/apps/usr/palm/applications/com.butaca";
+const LEGACY_APP_DIR: &str = "/media/developer/apps/usr/palm/applications/com.autoflix";
 
-/// **Which install this process is** — `com.butaca` for the app users get, or
-/// `com.butaca.<flavour>` for a developer build sitting beside it on the same television.
+/// **Which install this process is** — `com.autoflix` for the app users get, or
+/// `com.autoflix.<flavour>` for a developer build sitting beside it on the same television.
 ///
 /// Read from the INSTALL DIRECTORY, not compiled in, and that is the whole design.
 ///
@@ -123,7 +123,7 @@ fn installed_app_id(exe: &Path) -> Option<String> {
 }
 
 /// The flavour suffix of [`app_id`] — `None` for the app users get, `Some("debug")` for
-/// `com.butaca.debug`.
+/// `com.autoflix.debug`.
 ///
 /// One definition, so no caller has to know how a flavour is spelled. Everything that must differ
 /// between two installs on one television (the runtime root, the session file, the device name)
@@ -622,21 +622,21 @@ mod tests {
     #[test]
     fn the_app_id_is_the_install_directory_and_only_a_real_one() {
         use std::path::Path;
-        let dev = "/media/developer/apps/usr/palm/applications/com.butaca.debug/butaca";
-        let hbc = "/media/cryptofs/apps/usr/palm/applications/com.butaca/butaca";
+        let dev = "/media/developer/apps/usr/palm/applications/com.autoflix.debug/butaca";
+        let hbc = "/media/cryptofs/apps/usr/palm/applications/com.autoflix/butaca";
         let nightly =
-            "/media/developer/apps/usr/palm/applications/com.butaca.nightly/butaca";
+            "/media/developer/apps/usr/palm/applications/com.autoflix.nightly/butaca";
         assert_eq!(
             super::installed_app_id(Path::new(dev)).as_deref(),
-            Some("com.butaca.debug")
+            Some("com.autoflix.debug")
         );
         assert_eq!(
             super::installed_app_id(Path::new(hbc)).as_deref(),
-            Some("com.butaca")
+            Some("com.autoflix")
         );
         assert_eq!(
             super::installed_app_id(Path::new(nightly)).as_deref(),
-            Some("com.butaca.nightly")
+            Some("com.autoflix.nightly")
         );
         // A host build: the parent is `debug`, whose parent is `target-sim` — not `applications`.
         // Without this arm the simulator would mint an app called `debug`, take `/tmp/debug` as its
@@ -662,13 +662,13 @@ mod tests {
             None
         );
         assert_eq!(
-            "com.butaca.debug"
+            "com.autoflix.debug"
                 .strip_prefix(super::STABLE_APP_ID)
                 .and_then(|r| r.strip_prefix('.')),
             Some("debug")
         );
         assert_eq!(
-            "com.butaca.nightly"
+            "com.autoflix.nightly"
                 .strip_prefix(super::STABLE_APP_ID)
                 .and_then(|r| r.strip_prefix('.')),
             Some("nightly")
@@ -693,11 +693,11 @@ mod tests {
             return; // a host build answers from the environment first; this is the television rule
         }
         let stable = super::resolve_runtime_dir(None, super::STABLE_APP_ID);
-        let debug = super::resolve_runtime_dir(None, "com.butaca.debug");
-        let nightly = super::resolve_runtime_dir(None, "com.butaca.nightly");
+        let debug = super::resolve_runtime_dir(None, "com.autoflix.debug");
+        let nightly = super::resolve_runtime_dir(None, "com.autoflix.nightly");
         assert_eq!(stable, std::path::Path::new("/tmp"));
-        assert_eq!(debug, std::path::Path::new("/tmp/com.butaca.debug"));
-        assert_eq!(nightly, std::path::Path::new("/tmp/com.butaca.nightly"));
+        assert_eq!(debug, std::path::Path::new("/tmp/com.autoflix.debug"));
+        assert_eq!(nightly, std::path::Path::new("/tmp/com.autoflix.nightly"));
         assert_ne!(
             stable.join("butaca-events.log"),
             debug.join("butaca-events.log")
@@ -778,7 +778,7 @@ mod tests {
             ]
         };
         let a = named(super::STABLE_APP_ID);
-        let b = named("com.butaca.debug");
+        let b = named("com.autoflix.debug");
         assert!(
             a.iter().all(|p| !b.contains(p)),
             "{a:?} and {b:?} share a session file"

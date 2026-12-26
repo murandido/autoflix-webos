@@ -39,7 +39,7 @@ const FOOTER_BTN_H: f32 = 72.0;
 const ADD_W: f32 = 296.0;
 const QUICK_W: f32 = 478.0;
 const PILL_GAP: f32 = 22.0;
-const ONLINE_DOT: [f32; 4] = [62.0 / 255.0, 201.0 / 255.0, 107.0 / 255.0, 1.0];
+const ONLINE_DOT: [f32; 4] = theme::STATUS_DOT;
 
 struct GroupView {
     url: String,
@@ -303,7 +303,7 @@ impl ServersPage {
             let detail_x = name_x + name_w + 22.0;
             let detail_w = draw_run(gp, &detail, Rect::new(detail_x, gy, 1200.0, GROUP_HEADER_H), 24, theme::CHROME_MUTED, false);
             if group.active {
-                let tag = crate::i18n::msg::settings_servers_active_tag().to_uppercase();
+                let tag = crate::i18n::msg::settings_servers_active_tag().to_string();
                 draw_tracked(gp, &tag, 18, theme::accent_text(), detail_x + detail_w + 24.0, cy);
             }
             let circle_y = gy + CIRCLE_DY;
@@ -314,7 +314,7 @@ impl ServersPage {
                 let is_active = idx == self.active;
                 let focused = focus == Some(self.item_elem_for_server(idx, &groups));
                 let p_circle = if group.online { content_p } else { content_p.alpha(0.42) };
-                p_circle.rrect(circle, PROFILE_D * 0.5, PROFILE_D * 0.5, theme::FOCUS_PLATE);
+                p_circle.rrect(circle, PROFILE_D * 0.5, PROFILE_D * 0.5, theme::AVATAR_PLATE);
                 let init = initial_of(&entry.user);
                 if let Ok(cs) = std::ffi::CString::new(init) {
                     crate::ui::label::Label::new(cs.as_ptr(), 50, theme::TEXT_PRIMARY)
@@ -324,7 +324,7 @@ impl ServersPage {
                         .draw(p_circle, circle);
                 }
                 if focused {
-                    p_circle.rring(circle.inset(-3.0), PROFILE_D * 0.5 + 3.0, 3.0, theme::CARD_FOCUS_RING);
+                    p_circle.rring(circle.inset(-3.0), PROFILE_D * 0.5 + 3.0, 3.0, theme::CONTROL_FOCUS_OUTLINE);
                 }
                 if is_active {
                     p_circle.rring(circle, PROFILE_D * 0.5, 4.5, theme::accent());
@@ -357,9 +357,9 @@ impl ServersPage {
             let focused = focus == Some(item.elem);
             let r = if focused { rect.scaled(1.03) } else { rect };
             let fill = theme::with_a(theme::CHROME_TEXT, 0.08);
-            p.rect_rimmed(r, FOOTER_BTN_H * 0.5, fill, fill, theme::with_a(theme::CHROME_TEXT, 0.1), 0.0);
+            p.rect_rimmed(r, theme::CORNER, fill, fill, theme::with_a(theme::CHROME_TEXT, 0.1), 0.0);
             if focused {
-                p.rring(r.inset(-3.0), FOOTER_BTN_H * 0.5 + 3.0, 3.0, theme::accent());
+                p.rring(r.inset(-3.0), theme::CORNER + 3.0, 3.0, theme::accent());
             }
             let text = if item.action == ItemAction::Add {
                 format!("+ {}", crate::i18n::msg::settings_servers_add())

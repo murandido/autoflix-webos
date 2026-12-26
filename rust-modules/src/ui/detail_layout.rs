@@ -83,17 +83,16 @@ pub(crate) fn hero_art(kind: i32) -> Rect {
     Rect::new(MARGIN_X, POSTER_Y, POSTER_W, h)
 }
 
-/// The title band's BOTTOM edge — its anchor (`HeroLogo` places by the band's foot), and the line
-/// the identity row hangs under.
-///
-/// **The rung's ceiling, so the band's HEAD is the poster's head** (the owner's "alinear el logo
-/// con la carátula"): the two columns start on one line.
-///
-/// **The title is PLAIN TYPE now, not a clearLogo** (the owner's 2026-11-10 pass, asked three
-/// times: "quita el nombre de la peli en logo y ponlo en negrita"). That removes the async logo
-/// band entirely — the height of the band no longer depends on whether a wordmark exists — so the
-/// band is exactly one `size::HERO` line and its HEAD is the poster's head.
-pub(crate) const TITLE_BAND_H: f32 = theme::size::HERO as f32;
+/// The amber band the title is printed on: it leaves the cover's right edge, level with its head,
+/// and runs off the screen.
+pub(crate) const TITLE_BAND_H: f32 = 96.0;
+pub(crate) const TITLE_BAND: Rect = Rect::new(
+    MARGIN_X + POSTER_W,
+    HERO_TOP,
+    super::consts::SCR_W - MARGIN_X - POSTER_W,
+    TITLE_BAND_H,
+);
+/// The band's foot, which the identity row hangs from.
 pub(crate) const TITLE_BOTTOM: f32 = HERO_TOP + TITLE_BAND_H;
 /// The cast and crew band, which is now a BAND under the facts row rather than a column beside the
 /// copy. A 560-wide column at the right edge was what capped the copy at 943: the two shared a

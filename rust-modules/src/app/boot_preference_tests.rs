@@ -57,10 +57,10 @@ fn a_session_without_a_size_pick_draws_the_factory_look() {
 }
 
 /// **The install's accent survives a relaunch, and an install that never picked one keeps the
-/// violet it always drew.** Both halves in one test: the second is what makes the first safe to
+/// label amber.** Both halves in one test: the second is what makes the first safe to
 /// ship, because every existing install has no field in its file.
 #[test]
-fn the_picked_accent_comes_back_at_boot_and_an_unset_one_is_todays_violet() {
+fn the_picked_accent_comes_back_at_boot_and_an_unset_one_is_the_label_amber() {
     let _serial = crate::testlock::serial();
     let dir = crate::server::session::TempSession::new("boot-accent");
     // No field at all: the file an install that never opened Ajustes has.
@@ -68,7 +68,7 @@ fn the_picked_accent_comes_back_at_boot_and_an_unset_one_is_todays_violet() {
     crate::ui::theme::set_accent_index(0);
     let plain = crate::server::session::load();
     crate::ui::theme::set_accent_index(plain.accent_index);
-    assert_eq!(crate::ui::theme::accent(), crate::ui::theme::ACCENT, "unset is today's violet");
+    assert_eq!(crate::ui::theme::accent(), crate::ui::theme::ACCENT, "unset is the label amber");
     assert_eq!(crate::ui::theme::accent_index(), 0, "and it is index 0, not a lucky match");
 
     // The picker's third disc.

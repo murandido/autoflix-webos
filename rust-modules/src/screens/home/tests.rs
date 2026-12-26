@@ -798,28 +798,6 @@ fn the_ground_is_skipped_only_when_opaque_art_covers_it() {
     );
 }
 
-/// **The card's title cannot reach the card's own edge, let alone the tab track.** The billboard
-/// became a 470px plate with an 82px content inset, so the term that decides where the title sits
-/// is now the card's ring: a logo at the compact rung rises its own overflow ABOVE the band's
-/// head, and that mark plus the inset is what has to clear the plate.
-#[test]
-fn the_home_hero_logo_never_reaches_the_card_edge_or_the_top_bar() {
-    let band = hero_logo::band_h(HERO_TITLE_RUNG);
-    let ink_top = crate::ui::landing_hero::TEXT_TOP - (theme::logo::COMPACT_H_MAX - band);
-    assert!(
-        ink_top >= crate::ui::landing_hero::CARD_INNER.y,
-        "a square emblem's ink starts at {ink_top}, the card's art starts at {}",
-        crate::ui::landing_hero::CARD_INNER.y
-    );
-    let lowest = crate::ui::landing_hero::CARD_INNER.y + crate::ui::landing_hero::CARD_INNER.h;
-    let block = crate::ui::landing_hero::TEXT_TOP + band + theme::space::MD + 34.0
-        + theme::space::SM + 3.0 * crate::ui::HERO_SYN_LEAD + theme::space::LG + HERO_CTRL_D;
-    assert!(
-        block <= lowest - 40.0,
-        "the block's foot {block} must keep clear of the card's foot {lowest}"
-    );
-}
-
 #[test]
 fn the_hero_logo_key_is_the_shows_for_an_episode() {
     let ep = CatalogMovie {
@@ -1111,7 +1089,7 @@ fn a_hero_from_our_own_server_draws_no_source_run_at_all() {
 
 #[test]
 fn a_borrowed_hero_states_its_owner_as_the_last_run_on_the_line() {
-    let base = 420.0;
+    let base = 200.0;
     let (w, runs) = meta_flow(base, "friend");
     assert_eq!(runs.len(), 2, "the separator and the run, and nothing else");
     assert_eq!(runs[0].text, "\u{b7}");
@@ -1170,7 +1148,7 @@ fn the_hero_source_run_keeps_the_lines_rung_and_takes_one_step_of_ink() {
 #[test]
 fn an_over_long_handle_truncates_rather_than_wrapping() {
     let ridiculous = "a-very-long-account-handle-that-nobody-would-ever-choose";
-    for base in [0.0f32, 420.0, HERO_COL_W] {
+    for base in [0.0f32, 420.0, 0.6 * HERO_COL_W] {
         let (w, runs) = meta_flow(base, ridiculous);
         assert_eq!(
             runs.len(),
@@ -1201,32 +1179,11 @@ fn an_over_long_handle_truncates_rather_than_wrapping() {
     // stated as a share of the line and not in pixels of text because the synthetic metric here
     // is roughly twice the shipped font's advance; the share is a claim about the geometry,
     // which is the part the host can actually speak for.
-    let (_, worst) = meta_flow(HERO_COL_W, "friend");
+    let (_, worst) = meta_flow(0.6 * HERO_COL_W, "friend");
     assert!(
         worst[1].budget >= 0.25 * META_FLOW_W,
         "a meta line whose facts fill the column leaves the run only {} of {META_FLOW_W}",
         worst[1].budget
-    );
-}
-
-#[test]
-fn the_meta_lines_bound_keeps_the_run_inside_the_hero_wedge() {
-    use crate::ui::widgets::hero_scrim_a;
-    assert!(
-        hero_scrim_a(HERO_META_R, 1.0) > 0.0,
-        "the line ends where the wedge has already given up"
-    );
-    let wedge_end = (0..=SCR_W as i32)
-        .map(|x| x as f32)
-        .find(|&x| hero_scrim_a(x, 1.0) <= 0.0)
-        .expect("the wedge must end inside the frame");
-    assert!(
-        HERO_META_R <= wedge_end - 0.2 * SCR_W,
-        "the bound ({HERO_META_R}) must stay a fifth of the panel short of the wedge's end ({wedge_end})"
-    );
-    assert!(
-        HERO_META_R > MARGIN_X + HERO_COL_W,
-        "…and past the text column, or the run has nowhere to go"
     );
 }
 
@@ -2404,49 +2361,32 @@ fn my_media_cards_are_their_own_focus_group_and_stop_being_one_once_the_grid_own
         "DOWN from the hero goes straight to the shelves once the row is gone");
 }
 
-/// **The reference's identity row, as parts**: the year and the runtime are text, the age rating,
-/// the file's quality and the genres are chips, and the quality speaks the SAME vocabulary the
-/// detail hero and the version picker use.
+/// **What the label says about a title**: three fields at most, the last one the time left while
+/// it is in progress and the age rating otherwise, and no field for a fact nobody has.
 #[test]
-fn the_hero_meta_row_is_the_reference_chips() {
-    let movie = CatalogMovie {
-        title: "Sintel".into(),
+fn the_labels_fields_follow_what_is_known_about_the_title() {
+    let read = |m: &CatalogMovie| hero_fields(m).into_iter().map(|f| f.value).collect::<Vec<_>>();
+    let film = CatalogMovie {
         year: 2010,
         rating: "PG".into(),
-        genres: vec!["Animation".into(), "Fantasy".into()],
         dur_ns: 15 * 60 * 1_000_000_000,
-        width: 1920,
-        height: 1080,
         ..Default::default()
     };
-    let row = HeroMeta::of(&movie);
-    assert_eq!(row.year.as_deref(), Some("2010"));
-    assert_eq!(row.runtime.as_deref(), Some("15 min"));
-    assert_eq!(row.rating.as_deref(), Some("PG"));
-    assert_eq!(row.quality.as_deref(), Some("1080p"),
-        "the frame's WIDTH, the same fallback the picker badges with");
-    assert_eq!(row.genres.as_deref(), Some("Animation \u{b7} Fantasy"));
-    // An item whose payload carried nothing claims nothing: no empty chips.
-    let bare = HeroMeta::of(&CatalogMovie::default());
-    assert!(bare.year.is_none() && bare.rating.is_none() && bare.quality.is_none()
-        && bare.genres.is_none());
-    // A 4K file says so, and a portrait phone clip reads as SD rather than as a blank chip.
-    let uhd = HeroMeta::of(&CatalogMovie { width: 3840, height: 2160, ..movie.clone() });
-    assert_eq!(uhd.quality.as_deref(), Some("4K"));
-    let sd = HeroMeta::of(&CatalogMovie { width: 640, height: 360, ..movie });
-    assert_eq!(sd.quality.as_deref(), Some("SD"));
-    // The genres are the part the row drops when it would run off the panel.
-    let measure = crate::ui::fixture::FixtureMeasure;
-    let mut long = HeroMeta::of(&CatalogMovie {
-        year: 2010,
-        rating: "PG".into(),
-        width: 1920,
-        height: 1080,
-        genres: (0..12).map(|i| format!("Genre{i}")).collect(),
-        dur_ns: 15 * 60 * 1_000_000_000,
-        ..Default::default()
-    });
-    long.genres = Some((0..12).map(|i| format!("Genre{i}")).collect::<Vec<_>>().join(" \u{b7} "));
-    assert!(long.width(&measure, false) > long.width(&measure, true),
-        "dropping the genres must actually make the row narrower");
+    assert_eq!(read(&film), ["2010", "15 min", "PG"]);
+    let halfway = CatalogMovie { resume_ms: 7 * 60_000 + 1, ..film.clone() };
+    assert_eq!(read(&halfway), ["2010", "15 min", "8 min"], "a started minute is still left");
+    let episode = CatalogMovie { kind: 3, season_index: 1, ep_index: 3, ..film };
+    assert_eq!(read(&episode)[0], crate::ui::fmt::episode_address(1, 3).to_string());
+    assert!(read(&CatalogMovie::default()).is_empty());
+}
+
+/// A flip leaves the label where it is: both items stand on the same frames and only their share
+/// of the picture moves, in either direction.
+#[test]
+fn a_flip_crosses_over_in_place_in_both_directions() {
+    for sign in [-1.0, 1.0] {
+        assert_eq!(flip_mix(sign * SCR_W), (1.0, 0.0));
+        assert_eq!(flip_mix(sign * SCR_W * 0.5), (0.5, 0.5));
+        assert_eq!(flip_mix(0.0), (0.0, 1.0));
+    }
 }

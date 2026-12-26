@@ -447,7 +447,7 @@ impl SubtitlesPanelState {
             .alpha(appear)
             .translate(0.0, crate::ui::popover::Popover::RISE * (1.0 - appear));
         let r = self.panel_rect();
-        p.rect(r, 28.0, theme::panel_top(), theme::panel_bot(), 0.0);
+        p.rect(r, theme::CORNER, theme::panel_top(), theme::panel_bot(), 0.0);
         self.table.draw(p, r, measure);
     }
 }
@@ -745,7 +745,7 @@ mod tests {
     fn every_row_fits_the_panel_in_every_language() {
         use crate::fontcov::advances::{ShippedMeasure, HEADROOM};
         let mut out = Vec::new();
-        for language in [Preference::En, Preference::Es, Preference::Be] {
+        for language in [Preference::En, Preference::Es, Preference::Be, Preference::Pt] {
             let _guard = language_on_this_thread_for_test(language);
             for stage in [
                 Stage::Languages,

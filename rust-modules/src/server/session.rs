@@ -144,7 +144,7 @@ pub fn current_gen() -> u32 {
 /// every boot, with a fresh client identifier each time.
 ///
 /// The first entry is still deliberately OUTSIDE the app install dir: appinstalld replaces
-/// `applications/com.butaca/` wholesale on every ipk (re)install, which silently signed the
+/// `applications/com.autoflix/` wholesale on every ipk (re)install, which silently signed the
 /// user out when the file lived there.
 #[cfg(not(test))]
 fn auth_paths() -> Vec<std::path::PathBuf> {
@@ -532,7 +532,7 @@ pub struct Session {
     #[serde(default, deserialize_with = "de_soft_u8", skip_serializing_if = "is_zero_u8")]
     pub(crate) subtitle_background: u8,
     /// **The install's look**: which background theme and which accent, as indices into
-    /// `ui::theme`'s tables. Both default to 0 — today's background and Jellyfin's violet — and are
+    /// `ui::theme`'s tables. Both default to 0 — the dark ground and the label amber — and are
     /// skipped on write while 0, so a session persisted before this field existed round-trips
     /// byte-identical and an install that never opened Ajustes looks exactly as it did.
     #[serde(default, deserialize_with = "de_soft_u8", skip_serializing_if = "is_zero_u8")]
@@ -2256,18 +2256,6 @@ impl Session {
         let mut next = self.clone();
         let mode = mode.min(2);
         next.card_labels = (mode != 0).then_some(mode);
-        next
-    }
-
-    pub(crate) fn with_theme_index(&self, index: u8) -> Self {
-        let mut next = self.clone();
-        next.theme_index = index;
-        next
-    }
-
-    pub(crate) fn with_accent_index(&self, index: u8) -> Self {
-        let mut next = self.clone();
-        next.accent_index = index;
         next
     }
 

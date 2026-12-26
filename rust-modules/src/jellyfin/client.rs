@@ -1991,10 +1991,10 @@ mod tests {
         let auth = &reqs[0];
         assert!(auth.starts_with("POST /Users/AuthenticateByName HTTP/1.1"));
         assert!(auth.to_ascii_lowercase().contains("content-type: application/json"));
-        // The dashboard names the fork: Client is the display name, "Butaca" on this build.
-        assert!(auth.contains("Authorization: MediaBrowser Client=\"Butaca\""));
+        // The dashboard names the fork: Client is the display name, "Autoflix" on this build.
+        assert!(auth.contains("Authorization: MediaBrowser Client=\"Autoflix\""));
         #[cfg(any())]
-        assert!(auth.contains("Authorization: MediaBrowser Client=\"Butaca\""));
+        assert!(auth.contains("Authorization: MediaBrowser Client=\"Autoflix\""));
         // Key order in the body is serde_json's (alphabetical without preserve_order) — assert
         // the two fields, not one literal, so the test does not hinge on serializer internals.
         assert!(auth.contains(r#""Username":"demo""#));

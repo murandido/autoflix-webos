@@ -2280,7 +2280,7 @@ mod tests {
         let measure = FixtureMeasure;
         let flow = header_flow(false, "A short biography.", true, false, true, &measure);
         let mut labels = Vec::new();
-        for preference in [crate::i18n::Preference::En, crate::i18n::Preference::Es, crate::i18n::Preference::Be] {
+        for preference in [crate::i18n::Preference::En, crate::i18n::Preference::Es, crate::i18n::Preference::Be, crate::i18n::Preference::Pt] {
             let locale = crate::i18n::LocaleContext::resolve(preference, None, None, None, None);
             labels.push(crate::i18n::msg::browse_person_filmography_in(&locale).to_owned());
         }

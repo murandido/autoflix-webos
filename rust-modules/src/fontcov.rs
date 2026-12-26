@@ -395,6 +395,10 @@ pub(crate) fn shipped(name: &str) -> &'static Result<Coverage, String> {
     static BRAND: OnceLock<Result<Coverage, String>> = OnceLock::new();
     static CLOCK: OnceLock<Result<Coverage, String>> = OnceLock::new();
     static AVATAR: OnceLock<Result<Coverage, String>> = OnceLock::new();
+    static ARCHIVO: OnceLock<Result<Coverage, String>> = OnceLock::new();
+    static ARCHIVO_BOLD: OnceLock<Result<Coverage, String>> = OnceLock::new();
+    static ARCHIVO_TITLE: OnceLock<Result<Coverage, String>> = OnceLock::new();
+    static MARKER: OnceLock<Result<Coverage, String>> = OnceLock::new();
     static ARABIC: OnceLock<Result<Coverage, String>> = OnceLock::new();
     static HEBREW: OnceLock<Result<Coverage, String>> = OnceLock::new();
     static THAI: OnceLock<Result<Coverage, String>> = OnceLock::new();
@@ -411,6 +415,10 @@ pub(crate) fn shipped(name: &str) -> &'static Result<Coverage, String> {
         "appfont-brand-700.ttf" => &BRAND,
         "appfont-clock-700.ttf" => &CLOCK,
         "appfont-manrope-800.ttf" => &AVATAR,
+        "appfont-archivo-400.ttf" => &ARCHIVO,
+        "appfont-archivo-700.ttf" => &ARCHIVO_BOLD,
+        "appfont-archivo-titulo-800.ttf" => &ARCHIVO_TITLE,
+        "appfont-marker.ttf" => &MARKER,
         "appfont-arabic.ttf" => &ARABIC,
         "appfont-hebrew.ttf" => &HEBREW,
         "appfont-thai.ttf" => &THAI,
@@ -905,6 +913,19 @@ mod tests {
             !fraunces.contains('И' as u32) && !fraunces.contains('Θ' as u32),
             "Fraunces should leave Cyrillic/Greek to the Inter fallback"
         );
+    }
+
+    /// The interface's own faces draw every letter Portuguese and Spanish use, so an accent never
+    /// falls to another face in the middle of a word. Other scripts are the fallback chain's.
+    #[test]
+    fn the_interface_faces_carry_the_accents_of_the_languages_they_are_set_in() {
+        const LETTERS: &str = "áàâãéêíóôõúüçñÁÀÂÃÉÊÍÓÔÕÚÜÇÑ¿¡0123456789.,:;!?-()%&";
+        for name in ["appfont-archivo-400.ttf", "appfont-archivo-700.ttf", "appfont-archivo-titulo-800.ttf",
+            "appfont-marker.ttf"] {
+            let face = cov(name);
+            let gaps: String = LETTERS.chars().filter(|c| !face.contains(*c as u32)).collect();
+            assert_eq!(gaps, "", "pkg/{name}");
+        }
     }
 
     /// Each new primary face ships a separate bold cut that must not rot on its own.

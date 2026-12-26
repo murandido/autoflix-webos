@@ -705,26 +705,27 @@ impl JfLoginScreen {
             if focused {
                 if self.editing == Some(i) {
                     let r = rect.inset(2.0);
-                    p.rect(r, 14.0, self.selection_fill(), self.selection_fill(), 0.0);
+                    p.rect(r, theme::CORNER, self.selection_fill(), self.selection_fill(), 0.0);
                 } else {
-                    crate::ui::widgets::focus_plate(p, rect, 14.0);
+                    crate::ui::widgets::focus_plate(p, rect, theme::CORNER);
                 }
             }
-            let ink = if row.dim { dim } else { theme::CHROME_TEXT };
+            let (quiet, plain) = if focused { (theme::FOCUS_INK, theme::FOCUS_INK) } else { (dim, theme::CHROME_TEXT) };
+            let ink = if row.dim { quiet } else { plain };
             draw_run(p, &row.label, Rect::new(rect.x + PAD, rect.y + 29.0, rect.w - 260.0 - PAD, 26.0), 26, ink, false);
             if !row.detail.is_empty() {
-                draw_run(p, &row.detail, Rect::new(rect.x + PAD, rect.y + 69.0, rect.w - 260.0 - PAD, 20.0), 20, dim, false);
+                draw_run(p, &row.detail, Rect::new(rect.x + PAD, rect.y + 69.0, rect.w - 260.0 - PAD, 20.0), 20, quiet, false);
             }
             let mid = rect.y + 19.0 + 73.0 * 0.5;
             let mut x = rect.x + rect.w - PAD;
             if let Some(icon) = row.ticon {
                 let isz = 24.0;
                 x -= isz;
-                crate::ui::icons::draw(p, icon, Rect::new(x, mid - isz * 0.5, isz, isz), theme::CHROME_TEXT);
+                crate::ui::icons::draw(p, icon, Rect::new(x, mid - isz * 0.5, isz, isz), plain);
                 x -= 16.0;
             }
             if let Some(value) = &row.value {
-                let vink = if row.dim || row.value_dim { dim } else { theme::CHROME_TEXT };
+                let vink = if row.dim || row.value_dim { quiet } else { plain };
                 if let Ok(cs) = std::ffi::CString::new(value.as_str()) {
                     crate::ui::label::Label::new(cs.as_ptr(), 24, vink)
                         .h(crate::ui::label::HAlign::Right)
@@ -898,7 +899,7 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
         }
 
         // The rows: the mockup's hairline + 110px row, label 26 on the left, the value or the
-        // chevron on the right, and the lavender focus plate on the focused one.
+        // chevron on the right, and the amber focus plate on the focused one.
         let line_col = theme::with_a(theme::CHROME_TEXT, 0.1);
         let rows: Vec<&Row> = self.table.sections.iter().flat_map(|s| s.rows.iter()).collect();
         let _clip = f.clip(p, Rect::FULL);
@@ -909,26 +910,27 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
             if focused {
                 if self.editing == Some(i) {
                     let r = rect.inset(2.0);
-                    p.rect(r, 14.0, self.selection_fill(), self.selection_fill(), 0.0);
+                    p.rect(r, theme::CORNER, self.selection_fill(), self.selection_fill(), 0.0);
                 } else {
-                    crate::ui::widgets::focus_plate(p, rect, 14.0);
+                    crate::ui::widgets::focus_plate(p, rect, theme::CORNER);
                 }
             }
-            let ink = if row.dim { dim } else { theme::CHROME_TEXT };
+            let (quiet, plain) = if focused { (theme::FOCUS_INK, theme::FOCUS_INK) } else { (dim, theme::CHROME_TEXT) };
+            let ink = if row.dim { quiet } else { plain };
             draw_run(p, &row.label, Rect::new(rect.x, rect.y + 29.0, rect.w - 260.0, 26.0), 26, ink, false);
             if !row.detail.is_empty() {
-                draw_run(p, &row.detail, Rect::new(rect.x, rect.y + 69.0, rect.w - 260.0, 20.0), 20, dim, false);
+                draw_run(p, &row.detail, Rect::new(rect.x, rect.y + 69.0, rect.w - 260.0, 20.0), 20, quiet, false);
             }
             let mid = rect.y + 19.0 + 73.0 * 0.5;
             let mut x = rect.x + rect.w;
             if let Some(icon) = row.ticon {
                 let isz = 24.0;
                 x -= isz;
-                crate::ui::icons::draw(p, icon, Rect::new(x, mid - isz * 0.5, isz, isz), theme::CHROME_TEXT);
+                crate::ui::icons::draw(p, icon, Rect::new(x, mid - isz * 0.5, isz, isz), plain);
                 x -= 16.0;
             }
             if let Some(value) = &row.value {
-                let vink = if row.dim || row.value_dim { dim } else { theme::CHROME_TEXT };
+                let vink = if row.dim || row.value_dim { quiet } else { plain };
                 if let Ok(cs) = std::ffi::CString::new(value.as_str()) {
                     crate::ui::label::Label::new(cs.as_ptr(), 24, vink)
                         .h(crate::ui::label::HAlign::Right)

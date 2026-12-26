@@ -81,8 +81,6 @@ pub(crate) enum PreferenceCmd {
     BackdropBlur { on: bool, reply: std::sync::mpsc::Sender<bool> },
     ShowClock { on: bool, reply: std::sync::mpsc::Sender<bool> },
     TrailerAutoplay { on: bool, reply: std::sync::mpsc::Sender<bool> },
-    Theme { index: u8, reply: std::sync::mpsc::Sender<bool> },
-    Accent { index: u8, reply: std::sync::mpsc::Sender<bool> },
 }
 
 /// **What the item context menu asks of the loop**, once its own `step` has resolved the pressed

@@ -147,7 +147,7 @@ impl LogicalState for AltSourcesArg {
 /// label block gets whatever is left, and it is the library name that must not elide.
 const PANEL_W: f32 = 700.0;
 /// The pinned ~20px corner radius, the item menu's.
-const PANEL_RAD: f32 = 20.0;
+const PANEL_RAD: f32 = crate::ui::theme::CORNER;
 /// Air between the button that opened the panel and the panel itself — one `space` rung.
 const BTN_GAP: f32 = theme::space::MD;
 /// Keep-out from the screen edges, so a panel opened low on the page is still whole.

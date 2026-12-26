@@ -1,7 +1,8 @@
 # Third-party notices
 
-This file accompanies the **Butaca** application package (`com.butaca`), an unofficial
-native Jellyfin client for LG webOS 4.x televisions. Butaca itself is Copyright (c) 2026 Gleb
+This file accompanies the **Autoflix** application package (`com.autoflix`), an unofficial
+native Jellyfin client for LG webOS 4.x televisions, modified from Butaca
+(<https://github.com/gnacho/butaca>). Butaca itself is Copyright (c) 2026 Gleb
 Linnik and is distributed under GPL-3.0-or-later (see `LICENSE`; the brand reservation and the
 non-affiliation statements are in `TRADEMARKS.md`, alongside it in both the repository and this
 package).
@@ -190,6 +191,18 @@ The remaining icons in the application are original work by the Butaca author. S
 for a trademark note that applies to some of them.
 
 ### 2.3 Fonts
+
+**Archivo** — `appfont-archivo-400.ttf`, `appfont-archivo-500.ttf`, `appfont-archivo-600.ttf`, `appfont-archivo-700.ttf`, `appfont-archivo-800.ttf`, `appfont-archivo-titulo-800.ttf`
+Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo).
+Licence: **SIL Open Font License 1.1** — the full text ships in this package as `OFL.txt`.
+*Modified*: static instances at weight 400 / 500 / 600 / 700 / 800, and `appfont-archivo-titulo-800.ttf`
+at weight 800 and width 112%. No Reserved Font Name is declared, so OFL §3 imposes no rename.
+Checksums (SHA-256): `appfont-archivo-400.ttf` `a52759931f337c58bbc1abd602bbac888adbf671167ce826aa48dd7fe6186b28`; `appfont-archivo-500.ttf` `3019ab7b3fae4ac6bd6645d365fb7b84320eb3ee111ac25b089789fcdd11f10c`; `appfont-archivo-600.ttf` `ddb8c14bdb8248286e308e5cd629b57be075e0a4df27cb2d796330cab9156c8e`; `appfont-archivo-700.ttf` `3dbd913c1a6e5c637efa4bc253de93029dca354f42523fac08d08543bf5d08e6`; `appfont-archivo-800.ttf` `4cf46049ed2a87b05ace962b0b54503abfb9c5f0ea1af937267372c3178e0680`; `appfont-archivo-titulo-800.ttf` `61b1dcaf73723c1caf8670cf7b6e2c2ce8239859d659734dd5582a2df3c158e4`.
+
+**Permanent Marker** — `appfont-marker.ttf`
+Copyright (c) 2010 by Font Diner, Inc. All rights reserved.
+Licence: **Apache License 2.0** — `licenses/Apache-2.0.txt`. Redistributed unmodified.
+Checksum (SHA-256): `28f82c8a7943cb8e9d599f8554da1d4fc75dbcf69b9885ad6c0611d20c6946c5`.
 
 **Manrope** — `appfont-manrope-400.ttf`, `appfont-manrope-600.ttf`, `appfont-manrope-700.ttf`, `appfont-manrope-800.ttf`, `appfont-clock-700.ttf`
 Copyright 2018 The Manrope Project Authors (https://github.com/sharanda/manrope), per the font's
@@ -578,7 +591,7 @@ runtime notices listed below:
 | `licenses/FreeType.txt` | FreeType's elected FTL and contributed module notices (§1.2) |
 | `licenses/HarfBuzz-Old-MIT.txt` | HarfBuzz and its copyright holders (§1.2) |
 
-`OFL.txt` (SIL Open Font License 1.1, for **Manrope, Fraunces, Inter and Noto Sans CJK KR** — §2.3)
+`OFL.txt` (SIL Open Font License 1.1, for **Archivo, Manrope, Fraunces, Inter and Noto Sans CJK KR** — §2.3)
 already ships at the root of this package. Keep it there; do not add a second copy under
 `licenses/`, and do not add a second copy per font: the upstream licence bodies are byte-identical,
 and what differs between them (the copyright statement and the Reserved Font Name) is reproduced in

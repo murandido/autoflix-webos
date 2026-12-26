@@ -11,7 +11,7 @@ Why Python rather than tar flags: the flags differ irreconcilably between GNU ta
 tarfile gives both hosts the same bytes with no branching.
 
 WHICH INSTALL a package is for comes from `$FLAVOR` (see `ci/flavor.py`): unset or `stable` builds
-the app users install, `debug` builds `com.butaca.debug`, which sits beside it on the same
+the app users install, `debug` builds `com.autoflix.debug`, which sits beside it on the same
 television. Every id in the archive — the control `Package:`, `packageinfo.json`, the staged
 `applications/<id>/` directory and the `.ipk` filename — comes from that one transform, and the
 directory is additionally what the installed binary reads to learn which install it is
@@ -92,7 +92,7 @@ def stage_storage_service(repo: Path, data: Path, app: dict) -> Path:
     shutil.copyfile(executable, target / "butaca-storage")
     (target / "butaca-storage").chmod(0o755)
     (target / "services.json").write_text(json.dumps({
-        "id": service_id, "description": "Butaca private storage",
+        "id": service_id, "description": "Autoflix private storage",
         "engine": "native", "executable": "butaca-storage",
         "services": [{"name": service_id, "commands": []}],
     }, indent=4) + "\n")
@@ -131,7 +131,7 @@ def storage_archive_errors(blob: bytes, app_id: str) -> list[str]:
                     continue
                 metadata = json.load(tf.extractfile(member))
                 if name.endswith("services.json"):
-                    if metadata != {"id": service_id, "description": "Butaca private storage", "engine": "native", "executable": "butaca-storage", "services": [{"name": service_id, "commands": []}]}:
+                    if metadata != {"id": service_id, "description": "Autoflix private storage", "engine": "native", "executable": "butaca-storage", "services": [{"name": service_id, "commands": []}]}:
                         errors.append("service identity/activation-only metadata differs")
                 else:
                     if metadata.get("id") != app_id or metadata.get("requiredPermissions") != STORAGE_PERMISSIONS:
@@ -218,9 +218,9 @@ def stage_resources(repo: Path, data: Path, app: dict) -> list:
     the version and the id in a file `ci/bump-version.py` has never heard of.
 
     THE FLAVOUR SUFFIX IS REAPPLIED HERE, and it is the whole reason this is a transform rather than
-    a copy. `flavor.appinfo_for` renames a flavoured install's tile `Butaca debug` precisely so
+    a copy. `flavor.appinfo_for` renames a flavoured install's tile `Autoflix debug` precisely so
     two tiles are not a coin flip; a localized descriptor carrying the bare tracked title would
-    override that back to `Butaca` the moment the set was switched to Korean — restoring the
+    override that back to `Autoflix` the moment the set was switched to Korean — restoring the
     ambiguity in exactly the locale nobody developing this app is looking at.
 
     The suffix is read off the transform's OUTPUT rather than re-derived from `flavor.FLAVORS`,

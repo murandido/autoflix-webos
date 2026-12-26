@@ -257,7 +257,12 @@ where
                 // `strip_fallback` is the pill the bar marks as selected for the page that is up
                 // (`app::bridge::capture_chrome`, refreshed live at the commit that reveals it by
                 // `Rig::strip_fallback`), which is the answer the viewer's own press put there.
-                if from.index.is_none() {
+                //
+                // The same holds for an arrow that climbs INTO the bar from the page: it lands on
+                // the pill of the page the viewer is in, not on whatever happens to be above the
+                // control they left.
+                let climbing = from.rect.y > spec.extent.y + spec.extent.h;
+                if from.index.is_none() || climbing {
                     if let Some(member) = self
                         .strip_fallback
                         .and_then(|key| members.iter().find(|m| m.elem == key))

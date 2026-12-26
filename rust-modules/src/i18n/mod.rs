@@ -13,6 +13,7 @@ pub(crate) enum Preference {
     En,
     Es,
     Be,
+    Pt,
 }
 impl<'de> Deserialize<'de> for Preference {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
@@ -26,6 +27,7 @@ impl Preference {
             "en" => Self::En,
             "es" => Self::Es,
             "be" => Self::Be,
+            "pt" => Self::Pt,
             _ => Self::System,
         }
     }
@@ -35,6 +37,7 @@ impl Preference {
             Self::En => "en",
             Self::Es => "es",
             Self::Be => "be",
+            Self::Pt => "pt",
         }
     }
 }
@@ -43,6 +46,7 @@ pub(crate) enum Language {
     En,
     Es,
     Be,
+    Pt,
     /// Generated expanded labels; selectable only by the host simulator.
     #[cfg_attr(not(any(test, feature = "hostsim")), allow(dead_code))]
     Pseudo,
@@ -53,6 +57,7 @@ impl Language {
             Self::En | Self::Pseudo => "en",
             Self::Es => "es",
             Self::Be => "be",
+            Self::Pt => "pt",
         }
     }
     fn regional(self) -> &'static str {
@@ -60,6 +65,7 @@ impl Language {
             Self::En | Self::Pseudo => "en-US",
             Self::Es => "es-ES",
             Self::Be => "be-BY",
+            Self::Pt => "pt-BR",
         }
     }
     fn parse(s: &str) -> Self {
@@ -69,6 +75,7 @@ impl Language {
         match l.id.language.as_str() {
             "es" if l.id.script.is_none_or(|s| s.as_str() == "Latn") => Self::Es,
             "be" if l.id.script.is_none_or(|s| s.as_str() == "Cyrl") => Self::Be,
+            "pt" if l.id.script.is_none_or(|s| s.as_str() == "Latn") => Self::Pt,
             _ => Self::En,
         }
     }
@@ -226,9 +233,11 @@ pub(crate) fn language_on_this_thread_for_test(preference: Preference) -> Thread
     static EN: OnceLock<LocaleContext> = OnceLock::new();
     static ES: OnceLock<LocaleContext> = OnceLock::new();
     static BE: OnceLock<LocaleContext> = OnceLock::new();
+    static PT: OnceLock<LocaleContext> = OnceLock::new();
     let slot = match preference {
         Preference::Es => &ES,
         Preference::Be => &BE,
+        Preference::Pt => &PT,
         Preference::En | Preference::System => &EN,
     };
     let cx = slot.get_or_init(|| LocaleContext::resolve(preference, None, None, None, None));

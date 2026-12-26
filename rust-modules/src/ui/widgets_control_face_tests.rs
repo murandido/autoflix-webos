@@ -4,11 +4,11 @@ use super::*;
 #[allow(unused_imports)]
 use super::test_support::*;
 
-/// **Focus is one fixed lavender plate on every keyed page** (2026-12-14): blue artwork and amber
-/// artwork produce the SAME focused face, a lit top one step over its body. The page key still
+/// **Focus is one fixed amber plate on every keyed page** (2026-12-14): blue artwork and amber
+/// artwork produce the SAME flat focused face. The page key still
 /// tints the IDLE face, which is what keeps a row at rest belonging to its artwork.
 #[test]
-fn the_focused_face_is_the_lavender_plate_on_any_key() {
+fn the_focused_face_is_the_amber_plate_on_any_key() {
     let blue = ControlPalette::ambient([
         0x0a as f32 / 255.0,
         0x63 as f32 / 255.0,
@@ -22,7 +22,7 @@ fn the_focused_face_is_the_lavender_plate_on_any_key() {
     assert_eq!(blue.focus_face(), (theme::FOCUS_PLATE_TOP, theme::FOCUS_PLATE));
     assert_eq!(amber.focus_face(), blue.focus_face());
     let (top, body) = blue.focus_face();
-    assert!(srgb_to_oklab(top)[0] > srgb_to_oklab(body)[0], "a lit top over a shaded body");
+    assert_eq!(top, body, "printed flat");
     assert_ne!(blue.idle, amber.idle, "the page key still tints the resting face");
 }
 
@@ -33,13 +33,8 @@ fn an_unkeyed_control_never_samples_the_ambient_palette() {
     let palette = ControlPalette::ambient([0.04, 0.39, 0.71]);
     let focus = ControlStyle::Accent.face(true, ControlGround::Unkeyed, palette);
     let idle = ControlStyle::Accent.face(false, ControlGround::Unkeyed, palette);
-    // **Focus over video keeps the idle light film** (owner, 2026-12-16: the hover is a small
-    // zoom, not a white repaint); the pop and the white 60% ring say "here".
-    assert_eq!(
-        (focus.top, focus.body),
-        (theme::CONTROL_IDLE_FILL_UNKEYED, theme::CONTROL_IDLE_FILL_UNKEYED)
-    );
-    assert_eq!(focus.ink, theme::CONTROL_IDLE_INK);
+    assert_eq!((focus.top, focus.body), (theme::FOCUS_PLATE, theme::FOCUS_PLATE));
+    assert_eq!(focus.ink, theme::FOCUS_INK);
     // The idle face over video is the light film again (2026-12-14), not the violet tint.
     assert_eq!((idle.top, idle.body), (theme::CONTROL_IDLE_FILL_UNKEYED, theme::CONTROL_IDLE_FILL_UNKEYED));
     assert!(idle.top[3] > 0.0 && idle.top[3] < 1.0, "a film, not a solid");
@@ -332,19 +327,13 @@ fn the_unkeyed_ground_drops_the_ambient_contract_whole() {
 
     let keyed_focus = ControlStyle::Accent.face(true, ControlGround::Keyed, palette);
     let video_focus = ControlStyle::Accent.face(true, ControlGround::Unkeyed, palette);
-    // **Focus is a small zoom, not a repaint** (owner, 2026-12-16): the focused face is the very
-    // same idle one on both grounds; the pop and the edge carry the state.
-    assert_eq!((keyed_focus.top, keyed_focus.body), (palette.idle, palette.idle));
-    assert_eq!(
-        (video_focus.top, video_focus.body),
-        (theme::CONTROL_IDLE_FILL_UNKEYED, theme::CONTROL_IDLE_FILL_UNKEYED)
-    );
-    assert_eq!(keyed_focus.ink, theme::CONTROL_IDLE_INK);
-    assert_eq!(video_focus.ink, theme::CONTROL_IDLE_INK);
-    assert!(contrast(keyed_focus.top, keyed_focus.ink) >= 3.0,
-        "the keyed idle face keeps a readable ink: {:?}", keyed_focus.ink);
+    // **Focus fills the control**: one amber face with its own ink, on a page and over video.
+    for face in [keyed_focus, video_focus] {
+        assert_eq!((face.top, face.body), (theme::FOCUS_PLATE, theme::FOCUS_PLATE));
+        assert_eq!(face.ink, theme::FOCUS_INK);
+    }
     let lit = ControlStyle::Accent.face(true, ControlGround::Keyed, ControlPalette::lit());
-    assert_eq!(lit.ink, theme::CONTROL_IDLE_INK, "one focus face, one ink");
+    assert_eq!(lit.ink, theme::FOCUS_INK, "one focus face, one ink");
     assert!(contrast(lit.top, lit.ink) >= 3.0, "the focused face keeps a readable ink");
 }
 
@@ -418,8 +407,8 @@ fn an_idle_control_over_video_keeps_a_visible_edge_below_focus() {
     );
     assert_eq!(
         control_rim_spec(true, ControlGround::Keyed),
-        (theme::CONTROL_FOCUS_OUTLINE, 0.0, theme::CONTROL_FOCUS_W),
-        "focused on a page: the reference's white outline"
+        (theme::FOCUS_RIM, 0.0, theme::CARD_SHEEN_W),
+        "the fill is the mark, so its edge is its own colour"
     );
     assert_eq!(control_rim_spec(false, ControlGround::Keyed), constant);
 }
@@ -496,57 +485,15 @@ fn the_ground_reaches_the_standalone_pill_and_stops_at_a_segment() {
     }
 }
 
-/// **A capsule is not a stadium, and a disc is still a circle.** The outline is chosen from the
-/// SHAPE rather than from the widget, which is what makes an unfurled [`CircleButton`] come out
-/// right without a flag: a circle takes none of it, and the same control opening into a capsule
-/// takes the same outline a [`Button`] does.
+/// **Every control is a square-ended box, whatever its proportions**: a wide button and a square
+/// one are drawn on exactly the frame they were laid out on, and neither takes a round outline.
 #[test]
-fn the_capsule_takes_the_blended_outline_and_the_disc_stays_a_circle() {
-    assert!(
-        face_outline(Rect::new(0.0, 0.0, 260.0, 60.0)).is_some(),
-        "a pill"
-    );
-    assert!(
-        face_outline(Rect::new(0.0, 0.0, 60.0, 60.0)).is_none(),
-        "a disc is a circle"
-    );
-    assert!(
-        face_outline(Rect::new(0.0, 0.0, 60.4, 60.0)).is_none(),
-        "…and so is one a hair wide"
-    );
-    // the unfurl: the same control, once it has opened far enough to be a capsule
-    assert!(face_outline(Rect::new(0.0, 0.0, 190.0, 60.0)).is_some());
-}
-
-/// **The drawn BOX is not the laid-out frame, and that is what keeps a capsule and a disc the
-/// same object.** The end circle is under half its box, so a box the size of the frame would
-/// draw a capsule's ends smaller than the disc beside it. The box carries the deficit; the
-/// frame — every layout number in the app — does not move.
-#[test]
-fn a_capsules_box_carries_the_end_deficit_and_its_frame_does_not_move() {
-    let f = Rect::new(100.0, 200.0, 260.0, 60.0);
-    let b = face_box(f);
-    assert!(b.h > f.h, "the box is taller: {} vs {}", b.h, f.h);
-    assert_eq!(
-        (b.x, b.w),
-        (f.x, f.w),
-        "and no wider, and it has not moved sideways"
-    );
-    assert!(
-        (b.cy() - f.cy()).abs() < 0.001,
-        "it grows about the frame's own centre"
-    );
-    let ends = face_outline(b)
-        .expect("the grown box carries the outline")
-        .end
-        * 2.0;
-    assert!(
-        (ends - f.h).abs() < 0.01,
-        "the drawn ends ARE the frame's height: {ends}"
-    );
-    // a disc is handed back untouched — growing one would make it an ellipse
-    let d = Rect::new(0.0, 0.0, 60.0, 60.0);
-    assert_eq!((face_box(d).w, face_box(d).h), (d.w, d.h));
+fn a_control_is_drawn_on_its_own_frame_with_square_ends() {
+    for f in [Rect::new(100.0, 200.0, 260.0, 60.0), Rect::new(0.0, 0.0, 60.0, 60.0)] {
+        let b = face_box(f);
+        assert_eq!((b.x, b.y, b.w, b.h), (f.x, f.y, f.w, f.h));
+        assert!(face_outline(f).is_none());
+    }
 }
 
 /// **The focus cast is two stops and the CSS numbers are doubled on the way in.** A
@@ -576,5 +523,5 @@ fn a_selected_player_tab_keeps_a_quiet_face_until_it_owns_focus() {
     assert_eq!(selected, (Some(theme::TAB_PLATE_SELECTED), theme::TEXT_PRIMARY, 1.0));
     assert_ne!(selected.0, Some(crate::ui::ACCENT));
     let focused = pill().focused(true).face();
-    assert_eq!(focused, (Some(theme::FOCUS_PLATE), theme::TEXT_PRIMARY, 1.0));
+    assert_eq!(focused, (Some(theme::FOCUS_PLATE), theme::FOCUS_INK, 1.0));
 }

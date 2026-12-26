@@ -361,12 +361,12 @@ pub const CONTENT_X: f32 = SIDE + CONTENT_PAD;
 const CHECK_W: f32 = 32.0; // leading check column
 const GAP: f32 = 16.0; // check→label gap
 /// Focused-row pill corner radius. `pub` for the [`ROW_H`] caller shape.
-pub const PILL_RAD: f32 = 18.0;
+pub const PILL_RAD: f32 = crate::ui::theme::CORNER;
 /// Air above and below a card (issue #415): two cards must read as two plates, which a contiguous
 /// band of rows cannot.
 const CARD_GAP: f32 = 10.0;
 /// A card's corner radius, a touch rounder than the capsule since it now has its own edge.
-const CARD_RAD: f32 = 20.0;
+const CARD_RAD: f32 = crate::ui::theme::CORNER;
 /// The card's own edge weight (idle and focused alike).
 const CARD_RING_W: f32 = 1.0;
 /// The status dot's diameter and its gap to the read-out, the mockup's 9px at this ramp.
@@ -814,7 +814,7 @@ impl TableView {
         let mut width: f32 = 0.0;
         for section in &self.sections {
             if !section.header.is_empty() {
-                let header = measure.width_str(&section.header.to_uppercase(), theme::size::CAPTION, false);
+                let header = measure.width_str(&section.header, theme::size::CAPTION, false);
                 let accessory = if section.accessory.is_empty() { 0.0 } else {
                     GAP + measure.width_str(&section.accessory, theme::size::MICRO, false).min(ACCESSORY_W)
                 };
@@ -1160,11 +1160,7 @@ impl TableView {
         let dimc = theme::TEXT_TERTIARY; // was #8a8a8e; unified onto the tertiary grey
         // Ink over the SOLID capsule is near-black; over a card's wash it is the reading ink,
         // which is the whole point of the wash (the label stays legible on a dark plate).
-        let ink = if self.cards {
-            theme::TEXT_PRIMARY
-        } else {
-            crate::ui::ACCENT_INK
-        };
+        let ink = theme::FOCUS_INK;
         let cards = self.cards;
         // **The measured pack, or the app's own numbers.** Every expression below reads one of
         // these, so a table either wears the mockup's geometry in full or the couch ladder in full
@@ -1175,7 +1171,7 @@ impl TableView {
         let card_rad = pack.map_or(CARD_RAD, |g| g.rad);
         let card_fill = pack.map_or(theme::TABLE_CARD_FILL, |g| g.fill);
         let card_ring = pack.map_or(theme::HAIRLINE, |g| g.ring);
-        let focus_fill = pack.map_or_else(|| theme::with_a(selection_fill, CARD_FOCUS_A), |g| g.focus_fill);
+        let focus_fill = pack.map_or(selection_fill, |g| g.focus_fill);
         let focus_ring = pack.map_or(theme::TABLE_CARD_RING, |g| g.focus_ring);
         let dot_w = pack.map_or(STATUS_DOT_W, |g| g.dot_w);
         let cell_w = self.cell_width(frame.w);
@@ -1275,7 +1271,7 @@ impl TableView {
                         hair_w,
                         baseline - cap_top,
                     );
-                    if let Ok(cs) = CString::new(spaced_caps(&sec.header)) {
+                    if let Ok(cs) = CString::new(sec.header.as_str()) {
                         let header_ink = pack.map_or(theme::CHROME_LIT, |g| g.header_ink);
                         let mut lab = Label::new(cs.as_ptr(), hsz, header_ink).v(VAlign::CapTop);
                         if let Some(g) = pack {
@@ -1358,7 +1354,7 @@ impl TableView {
                 if cards { theme::TABLE_CARD_FILL } else { PANEL_BG }
             } else if cards {
                 // a badge knocked out of the focused card gets the wash's flattened colour
-                theme::mix(theme::TABLE_CARD_FILL, theme::FOCUS_PLATE, 0.5)
+                theme::FOCUS_PLATE
             } else {
                 theme::FOCUS_PLATE
             };
@@ -1371,12 +1367,12 @@ impl TableView {
             if self.radio {
                 let d = 26.0f32;
                 let ring = Rect::new(content_x + (CHECK_W - d) * 0.5, cyc - d * 0.5, d, d);
-                let rim = if row.checked { theme::ACCENT } else { theme::with_a(base, 0.55) };
+                let rim = if focused { ink } else if row.checked { theme::ACCENT } else { theme::with_a(base, 0.55) };
                 p.rring(ring, d * 0.5, 2.5, rim);
                 if row.checked {
                     let dot = 12.0f32;
                     let r = Rect::new(ring.x + (d - dot) * 0.5, ring.y + (d - dot) * 0.5, dot, dot);
-                    p.rrect(r, dot * 0.5, dot * 0.5, theme::ACCENT);
+                    p.rrect(r, dot * 0.5, dot * 0.5, rim);
                 }
             }
             let lead = if self.radio {
@@ -1390,7 +1386,7 @@ impl TableView {
                 let cs = 26.0f32;
                 let cr = Rect::new(content_x + (CHECK_W - cs) * 0.5, cyc - cs * 0.5, cs, cs);
                 // The ACTIVE option's tick is the accent's ink at rest (2026-12-14): selection is
-                // violet, focus is the lavender plate; on the plate it takes the row's own ink.
+                // violet, focus is the amber plate; on the plate it takes the row's own ink.
                 let tick = if row.checked && !focused { theme::ACCENT_TEXT } else { base };
                 crate::ui::icons::draw(p, li, cr, tick);
             }
@@ -1458,7 +1454,7 @@ impl TableView {
             trailing += dot;
             if let Some(v) = row.readout() {
                 let ink = match pack {
-                    Some(g) if !row.dim && !row.value_dim => g.value_ink,
+                    Some(g) if !focused && !row.dim && !row.value_dim => g.value_ink,
                     _ => row_value_ink(row, focused, cards),
                 };
                 // the value gives way before the label (`row_columns`): elided to its column
@@ -1534,7 +1530,7 @@ impl TableView {
             // while the badges sat on the title's line: right-aligned and row-centred, a chip now
             // occupies the sub-line's band too, and an unbounded sub-line would run under it.
             if !row.detail.is_empty() {
-                let sub = if focused && !cards {
+                let sub = if focused {
                     theme::scrim_black(0.6)
                 } else if row.dim {
                     dimc
@@ -1617,7 +1613,7 @@ impl TableView {
 /// its floor) still announced itself at the trailing edge. Over the focused pill a dim row's
 /// read-out takes the quiet rung.
 fn row_value_ink(row: &Row, focused: bool, cards: bool) -> [f32; 4] {
-    if cards {
+    if cards && !focused {
         // Over a card's wash the value is a step behind the label, not knocked out of a bright
         // plate: `ROW_VALUE_INK_ON` is near-black and would vanish here.
         return match (row.dim, row.value_dim) {
@@ -1636,20 +1632,6 @@ fn row_value_ink(row: &Row, focused: bool, cards: bool) -> [f32; 4] {
 }
 
 
-/// A section header in the mockup's voice: upper-case with one thin space between characters, so a
-/// two-word group reads as a label rather than as a row of text. Non-ASCII scripts are left alone
-/// (spacing a Cyrillic or CJK run letter by letter is noise, not emphasis).
-fn spaced_caps(text: &str) -> String {
-    if !text.is_ascii() {
-        return text.to_uppercase();
-    }
-    text.to_uppercase()
-        .chars()
-        .map(|c| c.to_string())
-        .collect::<Vec<_>>()
-        .join("\u{2009}")
-}
-
 #[cfg(test)]
 mod selection_tone_tests {
     use super::*;
@@ -1659,9 +1641,9 @@ mod selection_tone_tests {
     /// popover takes, so pinning its fill is what keeps them from drifting back.
     #[test]
     fn the_selected_row_fill_is_the_chrome_tone() {
-        assert_eq!(theme::CHROME_LIT[0], 0xaa as f32 / 255.0);
-        assert_eq!(theme::CHROME_LIT[1], 0x5c as f32 / 255.0);
-        assert_eq!(theme::CHROME_LIT[2], 0xc3 as f32 / 255.0);
+        assert_eq!(theme::CHROME_LIT[0], 0xff as f32 / 255.0);
+        assert_eq!(theme::CHROME_LIT[1], 0xb0 as f32 / 255.0);
+        assert_eq!(theme::CHROME_LIT[2], 0x00 as f32 / 255.0);
         // The one chrome tone is the mockup's accent now.
         assert_eq!(theme::CHROME_LIT, theme::ACCENT);
     }

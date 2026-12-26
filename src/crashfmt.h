@@ -15,19 +15,19 @@
  * `bin:` line naming the wrong mapping, from which `tools/crash-report.sh` computes an offset and
  * answers with a confident wrong function. That is worse than no answer, it is silent, and it is
  * decidable from a string with no television in the room. Its twin is recorded in that script: the
- * app id `com.butaca` is a PREFIX of `com.butaca.debug`, so triaging the stable
+ * app id `com.autoflix` is a PREFIX of `com.autoflix.debug`, so triaging the stable
  * install would accept the debug install's load base.
  *
  * **A correction, because this file inherited an invented justification and it is exactly the kind
  * that makes a reader distrust the rest.** `src/main.c` carried, for as long as the tracer existed:
  *
- *     the app dir is itself named ...com.butaca/, so a bare substring test also matches
+ *     the app dir is itself named ...com.autoflix/, so a bare substring test also matches
  *     libraries deployed beside the binary (libturbojpeg.so.0)
  *
  * It does not. The needle is `/butaca`, with the slash, and the directory component is
- * `/com.butaca` — slash, then `c`. Measured rather than reasoned: a bare
- * `strstr(line, "/butaca")` answers no on `…/com.butaca/libturbojpeg.so.0` and yes on
- * `…/com.butaca/butaca`, which is the right answer for the wrong reason. What the
+ * `/com.autoflix` — slash, then `c`. Measured rather than reasoned: a bare
+ * `strstr(line, "/butaca")` answers no on `…/com.autoflix/libturbojpeg.so.0` and yes on
+ * `…/com.autoflix/butaca`, which is the right answer for the wrong reason. What the
  * separator test actually buys is the two cases below, and the test file asserts those and not the
  * one that was written down.
  *
