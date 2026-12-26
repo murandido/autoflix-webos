@@ -273,5 +273,6 @@
   "widgets.verdict.forced_no_original": "Forçar reprodução direta está ligado, e este item não tem arquivo original para tocar.",
   "widgets.verdict.forced_open": "Forçar reprodução direta está ligado, e não foi possível abrir o arquivo original.",
   "widgets.verdict.forced_unauthorized": "Forçar reprodução direta está ligado, e o servidor não permitiu tocar o arquivo original.",
-  "widgets.verdict.forced_video": "Forçar reprodução direta está ligado, e este formato de vídeo não toca sem conversão."
+  "widgets.verdict.forced_video": "Forçar reprodução direta está ligado, e este formato de vídeo não toca sem conversão.",
+  "widgets.next.still_watching": "Ainda está assistindo? · {episode}"
 }

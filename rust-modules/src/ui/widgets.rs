@@ -863,7 +863,7 @@ pub(crate) fn draw_watched_disc(p: Painter, card: Rect, s: f32) {
     let glyph = d * 0.56;
     crate::ui::icons::draw(p, crate::ui::icons::Icon::Check,
         Rect::new(disc.x + (d - glyph) * 0.5, disc.y + (d - glyph) * 0.5, glyph, glyph),
-        theme::ACCENT_INK);
+        theme::ink_on_accent());
 }
 
 /// The same three states asked as the **write-verb** question: which ends of the watch range can
@@ -2417,7 +2417,7 @@ pub(crate) fn wordmark_tex() -> Option<(u32, f32, f32)> {
     *TEX.get_or_init(|| {
         let png = std::fs::read(crate::paths::in_app_dir("butaca-name.png")).ok()?;
         let (mut w, mut h): (std::os::raw::c_int, std::os::raw::c_int) = (0, 0);
-        let px = crate::img::img_decode_rgba(png.as_ptr(), png.len() as _, &mut w, &mut h);
+        let px = crate::img::img_decode_rgba(png.as_ptr(), png.len() as _, None, &mut w, &mut h);
         if px.is_null() {
             return None;
         }
@@ -2954,11 +2954,11 @@ pub(crate) fn draw_back_control_at(p: Painter, focused: bool, frame: Rect) {
 /// with a white glyph, the same treatment a focused control wears (the owner's 2026-11-10 pass:
 /// hover and Back share one tone); at rest it is the unkeyed dark disc.
 /// **A right-hand action disc of the shared bar** (Search, Settings): the mockup's 56px circle at
-/// `rgba(255,255,255,0.08)` with a white glyph; the accent plate with the accent ink when it is
-/// focused or names the page that is up (the gear on Ajustes, the magnifier on Buscar).
-pub(crate) fn draw_bar_disc(p: Painter, lit: bool, icon: crate::ui::icons::Icon, frame: Rect) {
+/// `rgba(255,255,255,0.08)` with a white glyph; the accent plate when it is focused, and an accent
+/// glyph at rest when it names the page that is up, so the pointer still has something to light.
+pub(crate) fn draw_bar_disc(p: Painter, lit: bool, current: bool, icon: crate::ui::icons::Icon, frame: Rect) {
     let fill = if lit { theme::accent() } else { theme::with_a(theme::CHROME_TEXT, 0.08) };
-    let ink = if lit { theme::ink_on_accent() } else { theme::CHROME_TEXT };
+    let ink = if lit { theme::ink_on_accent() } else if current { theme::accent() } else { theme::CHROME_TEXT };
     p.rect(frame, theme::CORNER, fill, fill, 0.0);
     let isz = 26.0f32;
     crate::ui::icons::draw(
@@ -2977,8 +2977,8 @@ pub(crate) fn draw_own_disc(p: Painter, focused: bool, icon: crate::ui::icons::I
         .ground(ControlGround::Unkeyed)
         .style(if lit {
             ControlStyle::Custom {
-                fill: theme::CHROME_LIT,
-                ink: theme::FOCUS_INK,
+                fill: theme::accent(),
+                ink: theme::ink_on_accent(),
             }
         } else {
             ControlStyle::Accent
@@ -5391,8 +5391,7 @@ pub(crate) const STRIP_PAD: f32 = 26.0;
 pub(crate) const STRIP_GAP: f32 = theme::space::SM;
 /// …and the wide rung, for a strip whose pills carry PHRASES rather than words.
 ///
-/// Owner call from the panel, on the Library's library row and the Filmography route's department
-/// filter together. The padding is a property of the pill and never changes; the air between two
+/// Owner call from the panel, on the Library's library row. The padding is a property of the pill and never changes; the air between two
 /// of them is a property of the ROW, and at `SM` two adjacent plates carrying several words each
 /// read as one long run with a seam in it rather than as two controls. The season strip keeps
 /// [`STRIP_GAP`]: "Season 3" is a word and a number, and it separates cleanly at the tight rung.
@@ -5431,10 +5430,10 @@ pub(crate) fn strip_span(lays: &[StripLay], i: usize, h: f32) -> Option<(f32, f3
 
 /// **Draw a whole strip — both capsules, then every on-screen pill — through ONE scroll offset.**
 ///
-/// This is the one draw path every [`TabStrip`] consumer uses (the detail page's season tabs, the
-/// Filmography department filter and the Library's library row), because the capsules and the pills
-/// are two halves of one picture and must never be placed by two offsets. The Filmography route
-/// drew them with two: its pills were laid out already scrolled while its capsules were drawn in
+/// This is the one draw path every [`TabStrip`] consumer uses (the detail page's season tabs and
+/// the Library's library row), because the capsules and the pills
+/// are two halves of one picture and must never be placed by two offsets. A retired
+/// route drew them with two: its pills were laid out already scrolled while its capsules were drawn in
 /// content space through an UN-translated painter, so the moment the row scrolled the focus plate
 /// slid off its own label by exactly the scroll (issue 14). Here the translate is applied once and
 /// both halves are drawn through it.
@@ -6381,7 +6380,7 @@ fn ink_on_plate(plate: [f32; 4]) -> [f32; 4] {
 }
 
 /// WCAG contrast ratio between two opaque colours, brighter over darker.
-pub(super) fn contrast(a: [f32; 4], b: [f32; 4]) -> f32 {
+pub(crate) fn contrast(a: [f32; 4], b: [f32; 4]) -> f32 {
     let (x, y) = (rel_luma(a), rel_luma(b));
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
@@ -7390,7 +7389,7 @@ pub enum ControlStyle {
 ///
 /// It changes the parts that require KNOWING the ground: `Keyed` accepts a [`ControlPalette`] for
 /// both face levels, while `Unkeyed` drops that palette, uses the HUD's light film and stronger
-/// idle edge at rest, flattens focus back to [`theme::accent()`] and raises its rim to pure white.
+/// idle edge at rest, flattens focus back to [`theme::accent()`] and draws its rim in the accent.
 /// Focus still means the same
 /// thing on both grounds — bright face, dark ink, pop and cast — but video cannot borrow a hue from
 /// pixels this process never sees.
@@ -7401,8 +7400,8 @@ pub enum ControlGround {
     Keyed,
     /// The VIDEO PLANE, under the HUD's own ramp: ambient tint is disabled, idle becomes the light
     /// film ([`theme::CONTROL_IDLE_FILL_UNKEYED`]) with its visible idle edge
-    /// ([`theme::CONTROL_RIM_IDLE_UNKEYED`]); focus is flat [`theme::accent()`] and its edge is the
-    /// pure-white line ([`theme::CONTROL_RIM_FOCUS_UNKEYED`]).
+    /// ([`theme::CONTROL_RIM_IDLE_UNKEYED`]); focus is the same
+    /// filled amber plate as everywhere else ([`theme::FOCUS_PLATE`]).
     Unkeyed,
 }
 
@@ -7611,11 +7610,10 @@ struct ControlFace {
 /// invisible by construction, which is the sign it is an edge and not a fill.
 ///
 /// **[`ControlGround::Unkeyed`] is the one exception, and it is the ground asking, not the state.**
-/// Over the video plane both states use the 1.25px unkeyed geometry. Idle takes
+/// Over the video plane the idle state uses the 1.25px unkeyed geometry. It takes
 /// [`theme::CONTROL_RIM_IDLE_UNKEYED`] because the keyed 1px/.22 card edge disappeared between the
-/// light film and the panel's video composition; focus raises that same geometry to
-/// [`theme::CONTROL_RIM_FOCUS_UNKEYED`] — pure white, with no top boost because nothing is brighter
-/// than white. Keyed controls keep the same card edge in both states.
+/// light film and the panel's video composition; focus is
+/// the amber plate, whose edge is its own colour ([`theme::FOCUS_RIM`]) on both grounds.
 fn control_rim(
     p: Painter,
     r: Rect,
@@ -7626,20 +7624,25 @@ fn control_rim(
     ground: ControlGround,
 ) {
     let (rim, top, w) = control_rim_spec(focused, ground);
-    // the ÉTLIV — light spilling inward off that line. It belongs to the one edge that is a STATE,
-    // so it arrives and leaves with it.
-    let glow = (focused && ground == ControlGround::Unkeyed)
-        .then_some(theme::CONTROL_RIM_FOCUS_UNKEYED_GLOW);
+    let outline = face_outline(r);
+    if focused {
+        // Two passes: the shader ADDS a rim to its fill, which is right for a white sheen and wrong
+        // for a hue. Over the video film (translucent white) the accent saturated to white.
+        const NONE: [f32; 4] = [0.0; 4];
+        p.face_rimmed(r, rad, outline.as_ref(), top_face, body_face, NONE, 0.0, 0.0, None);
+        p.face_rimmed(r, rad, outline.as_ref(), NONE, NONE, rim, top, w, None);
+        return;
+    }
     p.face_rimmed(
         r,
         rad,
-        face_outline(r).as_ref(),
+        outline.as_ref(),
         top_face,
         body_face,
         rim,
         top,
         w,
-        glow,
+        None,
     );
 }
 
@@ -7691,26 +7694,17 @@ fn control_cast(p: Painter, r: Rect, rad: f32) {
 /// with no painter in it — the one place the two edges are chosen between, so a test can grade the
 /// choice without a GL context (nothing on the host draws a pixel).
 fn control_rim_spec(focused: bool, ground: ControlGround) -> ([f32; 4], f32, f32) {
-    if focused && ground == ControlGround::Keyed {
+    if focused {
         // The amber fill is the whole mark; an outline round it would say the same thing twice.
         return (theme::FOCUS_RIM, 0.0, theme::CARD_SHEEN_W);
     }
     if ground == ControlGround::Unkeyed {
-        if focused {
-            // No top boost: the perimeter is already pure white and there is nothing brighter to
-            // crown it with — the design's two soft inner glows carry its volume inward instead.
-            return (
-                theme::CONTROL_RIM_FOCUS_UNKEYED,
-                0.0,
-                theme::CONTROL_RIM_FOCUS_UNKEYED_W,
-            );
-        }
         // Preserve the shared lamp's .06 crown step while giving the film enough base edge to
         // survive the TV's separate-plane video composition.
         return (
             theme::CONTROL_RIM_IDLE_UNKEYED,
             theme::GLASS_RIM_LIGHT[3] - theme::CARD_SHEEN[3],
-            theme::CONTROL_RIM_FOCUS_UNKEYED_W,
+            theme::CONTROL_RIM_IDLE_UNKEYED_W,
         );
     }
     (
@@ -7965,19 +7959,25 @@ impl Button {
         content_run(sz, icon, advance, trailing).w + BTN_PILL_AIR
     }
 
-    /// Turn the pill into its own countdown: `frac` of its width is filled with
-    /// [`theme::CONTROL_SPENT_FILL`], the rest with the button's normal face, so time reads as a
-    /// sweep across the control itself instead of a separate rail beside it.
+    /// Turn the pill into its own countdown: `frac` of its width is filled with the accent the
+    /// install picked, the rest with the button's normal face, so time reads as a sweep across the
+    /// control itself instead of a separate rail beside it.
     ///
     /// **Progress and focus are separate channels, deliberately.** The first version drew the
     /// filled part as the FOCUSED face and the rest as the idle one, which collapsed the two: a
     /// focused counting button was pixel-identical to an unfocused idle one at t=0, and the label's
     /// ink flipped at the sweep line — bisecting a word with a hard edge, which from a couch reads
     /// as a torn glyph atlas rather than a timer. Now the face is drawn once, at its true focus
-    /// state, and only the FILL BEHIND the label changes — the ink never inverts.
+    /// state, and only the FILL BEHIND the label changes. The ink holds too, except over the light
+    /// accents (lime, amber), where white cannot be read: see [`Button::sweep`].
     pub fn progress(mut self, frac: f32) -> Self {
         self.progress = Some(frac);
         self
+    }
+
+    /// The countdown sweep's `(fill, ink)`: the accent, and the ink that reads on it.
+    fn sweep() -> ([f32; 4], [f32; 4]) {
+        (theme::accent(), theme::ink_on_accent())
     }
 
     /// The pill's filled background, including the countdown sweep when one is set. Takes the rect
@@ -8020,7 +8020,7 @@ impl Button {
         // sweep is drawn to the same OUTLINE with no edge of its own: a stadium here would spill
         // outside the capsule at the ends, which is precisely where a countdown is watched.
         p.clip(Rect::new(b.x, b.y, w, b.h));
-        let spent = face.spent;
+        let (spent, _) = Self::sweep();
         p.face_rimmed(
             b,
             rad,
@@ -8104,7 +8104,24 @@ impl View for Button {
                 ink,
             );
         }
-        p.text(self.label, gl + run.label, ty, self.sz, ink, 0, 1); // left-aligned after the icon
+        let (_, sweep_ink) = Self::sweep();
+        match self.progress {
+            Some(frac) if sweep_ink != ink => {
+                // Split at the same x the plate splits at, so each half stands on its own fill.
+                let b = face_box(r);
+                let w = b.w * frac.clamp(0.0, 1.0);
+                for (x, w, ink) in [(b.x, w, sweep_ink), (b.x + w, b.w - w, ink)] {
+                    if w > 0.0 {
+                        p.clip(Rect::new(x, b.y, w, b.h));
+                        p.text(self.label, gl + run.label, ty, self.sz, ink, 0, 1);
+                        p.clip_clear();
+                    }
+                }
+            }
+            _ => {
+                p.text(self.label, gl + run.label, ty, self.sz, ink, 0, 1); // left-aligned after the icon
+            }
+        }
         if let (Some(acc), Some((at, sz))) = (self.trailing, run.trailing) {
             crate::ui::icons::draw(
                 p,

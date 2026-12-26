@@ -87,8 +87,6 @@
   "settings.profiles.failed": "Não foi possível trocar de perfil",
   "settings.playback.section": "Reprodução",
   "settings.preferences.section": "Preferências",
-  "settings.library.recently_added": "Mostrar o que acabou de chegar",
-  "settings.library.recently_added.detail": "Abre Filmes e Séries com as novidades.",
   "settings.library.collections": "Mostrar coleções",
   "settings.library.collections.detail": "Mostra a aba Coleções nas bibliotecas.",
   "settings.playback.title": "Vídeo e reprodução",
@@ -289,5 +287,9 @@
   "settings.rail.server": "Servidor",
   "settings.rail.about": "Sobre",
   "settings.about.version": "Versão",
-  "settings.about.app": "Autoflix"
+  "settings.about.app": "Autoflix",
+  "settings.playback.still_watching": "Ainda está assistindo?",
+  "settings.playback.still_watching_off": "Desligado",
+  "settings.playback.still_watching_limit": "{episodes} episódios ou {minutes} min",
+  "settings.playback.still_watching.detail": "Pergunta antes de continuar se ninguém mexer no controle."
 }

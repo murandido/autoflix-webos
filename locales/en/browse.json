@@ -470,6 +470,14 @@
     "value": "Studios",
     "description": "The detail page's table key over the production companies the item names"
   },
+  "browse.detail.tags": {
+    "value": "Tags",
+    "description": "The detail page's key over the item's tags, which are links"
+  },
+  "browse.detail.written_by": {
+    "value": "Written by",
+    "description": "The detail page's key over the writers' names, beside 'Directed by'"
+  },
   "browse.detail.trailer": {
     "value": "Trailer",
     "description": "browse detail trailer"
@@ -1875,6 +1883,10 @@
     "value": "Check for new shares",
     "description": "browse library check_shares"
   },
+  "browse.listing.empty": {
+    "value": "Nothing here yet",
+    "description": "Read-out of a listing page with no items: favorites, a genre, a studio or a library view"
+  },
   "browse.library.empty": {
     "value": "No libraries on this server",
     "description": "browse library empty"
@@ -2210,16 +2222,6 @@
     },
     "description": "browse person born_place"
   },
-  "browse.person.credits": {
-    "value": {
-      "one": "{count} credit · Newest first.",
-      "other": "{count} credits · Newest first."
-    },
-    "args": {
-      "count": "i64"
-    },
-    "description": "browse person credits"
-  },
   "browse.person.died": {
     "value": "Died {date}",
     "args": {
@@ -2234,10 +2236,6 @@
   "browse.person.eyebrow": {
     "value": "PERSON",
     "description": "browse person eyebrow"
-  },
-  "browse.person.filmography": {
-    "value": "Filmography",
-    "description": "browse person filmography"
   },
   "browse.person.films": {
     "value": {
@@ -2263,10 +2261,6 @@
       "titles": "str"
     },
     "description": "browse person library_one"
-  },
-  "browse.person.other": {
-    "value": "Other",
-    "description": "Filmography tab on a person page that gathers the departments with only a few credits."
   },
   "browse.person.shows": {
     "value": {

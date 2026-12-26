@@ -72,6 +72,7 @@ pub(crate) enum PreferenceCmd {
     SubtitleBackground { step: u8, reply: std::sync::mpsc::Sender<bool> },
     UpNext { policy: crate::server::session::UpNextPolicy, reply: std::sync::mpsc::Sender<bool> },
     UpNextWindow { seconds: i64, reply: std::sync::mpsc::Sender<bool> },
+    StillWatching { episodes: u8, reply: std::sync::mpsc::Sender<bool> },
     /// What a server-marked intro or credits segment does when the playhead reaches it (#370).
     MarkerPolicy { policy: crate::server::session::MarkerPolicy, reply: std::sync::mpsc::Sender<bool> },
     /// The Ajustes/Apariencia controls (2026-12-14): UI text size, card labels, blurred backdrop,
@@ -258,8 +259,6 @@ pub(crate) enum LibraryReq {
     Account,
     Tab(HomeTab),
     BackToHome { kind: crate::stores::browse::SecKind },
-    /// A detail page's genre chip: open the Library filtered by that genre.
-    OpenGenre(String),
     /// **A tab of a library's own bar** (2026-12-14): `Main` is the Library page, every other
     /// view is its listing over the shared paged grid.
     View { kind: crate::stores::browse::SecKind, view: crate::collection::LibView },
@@ -537,7 +536,6 @@ impl crate::ui::machine::LogicalState for LibraryViewport {
 pub(crate) enum ContentArg {
     Detail { sid: crate::registry::ServerId, rk: String },
     Person { sid: crate::registry::ServerId, key: String, guid: String, name: String, thumb: String },
-    Filmography { sid: crate::registry::ServerId, key: String },
     Collection(crate::collection::CollectionRef),
 }
 
@@ -546,7 +544,6 @@ impl crate::ui::machine::LogicalState for ContentArg {
         match self {
             Self::Detail { sid, rk } => { c.u32(0).u32(u32::from(sid.raw())).str(rk); }
             Self::Person { sid, key, guid, name, thumb } => { c.u32(1).u32(u32::from(sid.raw())).str(key).str(guid).str(name).str(thumb); }
-            Self::Filmography { sid, key } => { c.u32(2).u32(u32::from(sid.raw())).str(key); }
             Self::Collection(id) => {
                 c.u32(3).u32(u32::from(id.sid.raw())).str(&id.rk).u64(id.sec as u64).u64(id.tag as u64).str(&id.name);
             }
@@ -563,8 +560,6 @@ impl ContentArg {
             (Self::Person { sid: a, key: x, guid: g, .. },
              Self::Person { sid: b, key: y, guid: h, .. }) =>
                 if !g.is_empty() && !h.is_empty() { g == h } else { a == b && x == y },
-            (Self::Filmography { sid: a, key: x }, Self::Filmography { sid: b, key: y }) =>
-                a == b && x == y,
             (Self::Collection(a), Self::Collection(b)) => a.same_collection(b),
             _ => false,
         }
@@ -699,22 +694,6 @@ impl CardPageMemory {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct FilmographyKey {
-    pub(crate) department: String,
-    /// None identifies the department tab; Some identifies a provider credit within it.
-    pub(crate) catalog_id: Option<String>,
-    pub(crate) elem: u32,
-}
-
-#[derive(Clone, Debug, Default)]
-pub(crate) struct FilmographyMemory {
-    pub(crate) keys: Vec<FilmographyKey>,
-    pub(crate) next_elem: u32,
-    pub(crate) department: String,
-    pub(crate) preview: Option<(String, String)>,
-}
-
 /// Owned provider identity used by Home's stable group and element registries. Provider
 /// identifiers include their listing key because one server can reuse an identifier for distinct
 /// rows while a mixed-library row must not derive identity from whichever item happens to lead it.
@@ -771,7 +750,6 @@ pub(crate) enum PageMemory {
     Detail(DetailMemory),
     Person(CardPageMemory),
     Collection(CardPageMemory),
-    Filmography(FilmographyMemory),
     Home(HomeMemory),
     Library(LibraryMemory),
     Search(crate::screens::search::Memory),
@@ -804,13 +782,6 @@ impl crate::ui::machine::LogicalState for PageMemory {
             }
             Self::Person(memory) => memory.write(2, c),
             Self::Collection(memory) => memory.write(7, c),
-            Self::Filmography(memory) => {
-                c.u32(3).u32(memory.next_elem).str(&memory.department).seq(memory.keys.len());
-                for key in &memory.keys {
-                    c.str(&key.department).option(key.catalog_id.as_ref(), |c, id| { c.str(id); }).u32(key.elem);
-                }
-                c.option(memory.preview.as_ref(), |c, (department, id)| { c.str(department).str(id); });
-            }
             Self::Home(memory) => {
                 c.u32(4).u32(memory.next_group).u32(memory.next_elem).seq(memory.groups.len());
                 for key in &memory.groups {
@@ -902,7 +873,7 @@ fn write_home_hub(hub: &HomeHubIdentity, c: &mut crate::ui::machine::Canon) {
     }
 }
 
-pub(crate) const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{section:i32,col:i32,ep_text:bool,saved_col:[i32;8],season:Option<i64>},next_elem:u32,keys:[{identity:DetailIdentity{Season(sid:u32,show:str,rk:str),Episode(sid:u32,rk:str,text:bool),Related(sid:u32,rk:str),Cast(sid:u32,key:str,guid:str,name:str,role:str),Extra(sid:u32,rk:str),Slot(u32)},elem:u32}]},Person:{next_card_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Collection:{next_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Filmography:{next_elem:u32,department:String,keys:[{department:String,catalog_id:Option<String>,elem:u32}],preview:Option<(String,String)>},Home:{next_group:u32,next_elem:u32,groups:[{identity:HomeHubIdentity{ContinueWatching,Identifier{sid:ServerId,id:String,key:String},Key{sid:ServerId,key:String},Ephemeral{generation:u32,ordinal:u32}},group:u32}],items:[{identity:HomeItemIdentity{Item{hub:HomeHubIdentity,sid:ServerId,rk:String},Slot{hub:HomeHubIdentity,generation:u32,ordinal:u32}},elem:u32,last_row:u32,last_col:u32}],carousel:Option<(ServerId,String)>,strip_chosen:bool,scroll_y:f32,row_scroll:[(group:u32,scroll:f32)]},Library:{next_elem:u32,section:Option<{sid:ServerId,key:i64}>,scroll:f32,keys:[{identity:LibraryIdentity,elem:u32,last_group:u32,last_index:u32}],shelf_scroll:[(hub:String,scroll:f32)],epoch:Option<u32>,query:Option<u32>,grid_reset_pending:bool,viewports:[LibraryViewport{epoch:u32,section:{sid:u32,key:u64},scroll:f32,shelves:[(id:str,x:f32)]}]}}";
+pub(crate) const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{section:i32,col:i32,ep_text:bool,saved_col:[i32;8],season:Option<i64>},next_elem:u32,keys:[{identity:DetailIdentity{Season(sid:u32,show:str,rk:str),Episode(sid:u32,rk:str,text:bool),Related(sid:u32,rk:str),Cast(sid:u32,key:str,guid:str,name:str,role:str),Extra(sid:u32,rk:str),Slot(u32)},elem:u32}]},Person:{next_card_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Collection:{next_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Home:{next_group:u32,next_elem:u32,groups:[{identity:HomeHubIdentity{ContinueWatching,Identifier{sid:ServerId,id:String,key:String},Key{sid:ServerId,key:String},Ephemeral{generation:u32,ordinal:u32}},group:u32}],items:[{identity:HomeItemIdentity{Item{hub:HomeHubIdentity,sid:ServerId,rk:String},Slot{hub:HomeHubIdentity,generation:u32,ordinal:u32}},elem:u32,last_row:u32,last_col:u32}],carousel:Option<(ServerId,String)>,strip_chosen:bool,scroll_y:f32,row_scroll:[(group:u32,scroll:f32)]},Library:{next_elem:u32,section:Option<{sid:ServerId,key:i64}>,scroll:f32,keys:[{identity:LibraryIdentity,elem:u32,last_group:u32,last_index:u32}],shelf_scroll:[(hub:String,scroll:f32)],epoch:Option<u32>,query:Option<u32>,grid_reset_pending:bool,viewports:[LibraryViewport{epoch:u32,section:{sid:u32,key:u64},scroll:f32,shelves:[(id:str,x:f32)]}]}}";
 
 /// Effects cross the screen/loop boundary; screens do not poll one another's pending latches.
 pub(crate) enum ContentReq {
@@ -1369,7 +1340,7 @@ pub(crate) const HEADER_SETTINGS: u32 = 0x4000_0203;
 /// The shared bar's Settings gear (owner, 2026-12-16: "buscador junto con ajustes"): a strip
 /// control at the same stable-id namespace as its pills, inside the block the library row keeps
 /// free (7 is its Back mark, 16.. its own tabs).
-pub(crate) const CHROME_SETTINGS_ELEM: u32 = crate::ui::dispatch::STRIP_BASE + 8;
+pub(crate) const CHROME_SETTINGS_ELEM: u32 = crate::ui::dispatch::SETTINGS_KEY;
 
 const _: () = assert!(
     HEADER_CRUMB == crate::ui::table_screen::CRUMB_ELEM
@@ -1689,7 +1660,7 @@ pub(crate) enum AppArg {
     /// Playback. Its panels are NOT here — they are entries on the player page's own
     /// `ModalStack` ([`Self::PlayerOverlay`]), and the container owns which one is up.
     Player,
-    /// A page with an ITEM IDENTITY — a detail page, a person page, a filmography. Two of these
+    /// A page with an ITEM IDENTITY — a detail page, a person page. Two of these
     /// are two entries (`person → detail → person` is three), which is the whole reason the
     /// identity rides on the argument instead of being a variant of a page alphabet.
     Content(ContentArg),
@@ -1697,7 +1668,7 @@ pub(crate) enum AppArg {
     Settings(SettingsPage),
 }
 
-pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Playlists{playlist:Option<str>,add:Option<(sid:u32,rk:str)>},Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str}},Settings:SettingsPage{Root,Favourites,Servers},LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
+pub(crate) const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,Search,Playlists{playlist:Option<str>,add:Option<(sid:u32,rk:str)>},Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str}},Settings:SettingsPage{Root,Favourites,Servers},LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool),Subtitles},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
      TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,\
@@ -1841,7 +1812,6 @@ impl crate::ui::screen::ScreenArg for AppArg {
             AppArg::Settings(_) => 12,
             AppArg::Content(ContentArg::Detail { .. }) => 8,
             AppArg::Content(ContentArg::Person { .. }) => 9,
-            AppArg::Content(ContentArg::Filmography { .. }) => 14,
             AppArg::Content(ContentArg::Collection(_)) => 23,
             // 32: the playlists page, allocated forward. 25, 26, 27 and 28 are the retired
             // pre-playback window, its menu and two more removed surfaces, never reused.
@@ -1923,10 +1893,6 @@ pub(crate) struct AppMounter {
     /// it is now the absence of a write.
     pub(crate) player_origin: Option<crate::screens::player::Origin>,
     pub(crate) library_kind: Option<crate::stores::browse::SecKind>,
-    /// A genre a detail-page chip asked the Library to open with (the owner's 2026-11-10 pass:
-    /// "los tags deben ser enlazables"). Taken once, at the Library's mount; `None` is the plain
-    /// library the strip pill opens.
-    pub(crate) pending_genre: Option<String>,
     /// How long the NEXT player instance pins its transport for, in ms — `HUD_LINGER_MS` for an
     /// ordinary start and `HUD_HEADLESS_MS` for a capture run. It is a seed rather than a constant
     /// because `start_playback` is what knows which, and because the deadline must be stamped from
@@ -2021,12 +1987,6 @@ where
                 if let PageMemory::Person(memory) = &ret.memory { page.restore(memory); }
                 Box::new(page)
             }
-            AppArg::Content(ContentArg::Filmography { sid, key }) => {
-                let mut page = crate::screens::filmography::FilmographyScreen::new(
-                    entry, *sid, key.clone(), H::person(cx));
-                if let PageMemory::Filmography(memory) = &ret.memory { page.restore(memory, cx); }
-                Box::new(page)
-            }
             AppArg::Content(ContentArg::Collection(id)) => {
                 if matches!(id.listing(), Some(crate::collection::Listing::View(crate::collection::LibView::Genres, _))) {
                     Box::new(crate::screens::genre_shelves::GenreShelvesScreen::new(entry, id.clone()))
@@ -2066,7 +2026,6 @@ where
                     .unwrap_or(crate::stores::browse::SecKind::Movie);
                 let mut page = crate::screens::library::LibraryScreen::new(entry, id, kind);
                 if let PageMemory::Library(memory) = &ret.memory { page.restore(memory); }
-                page.open_genre = self.pending_genre.take();
                 Box::new(page)
             }
             AppArg::Search => {
@@ -2237,7 +2196,6 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
     crate::screens::item_menu::SHAPE,
     crate::screens::detail::SHAPE,
     crate::screens::person::PersonScreen::SHAPE,
-    crate::screens::filmography::FilmographyScreen::SHAPE,
     crate::screens::collection::CollectionScreen::SHAPE,
     crate::screens::player::SHAPE,
     crate::screens::player::overlay::SHAPE,
@@ -2447,7 +2405,7 @@ pub(crate) const SCREEN_SHAPES: &[&str] = &[
 /// `section` (the rail's selected section — one section is on screen at a time) and `app_scroll`
 /// (the Apariencia panel's scroll), so the page's recorded shape moved. Re-record the replay
 /// fixtures.
-const SCREEN_SHAPES_PIN: u64 = 528928597083014796;
+const SCREEN_SHAPES_PIN: u64 = 9127615507603449893;
 
 #[cfg(test)]
 mod arg_tests {

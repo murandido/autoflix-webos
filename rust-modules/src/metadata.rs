@@ -143,6 +143,10 @@ pub(crate) struct MetadataAdapter {
     /// *Edit images*' mailbox and generation (#369), the same one-mailbox shape as Identify's: the
     /// provider's pictures and the download's verdict share it.
     images_gen: std::sync::atomic::AtomicU32,
+    /// Items whose artwork the server has just replaced. Beside the mailbox and not in it: the
+    /// verdict there belongs to one opening of the picker and is dropped when another supersedes
+    /// it, while a changed picture is changed whoever is still looking.
+    images_changed: std::sync::Mutex<Vec<(crate::registry::ServerId, String)>>,
     images: crate::stores::Fetch<ImagesMail>,
     /// The local intros' mailbox and generation (#370). No verdict shares it: an intro is never
     /// written, only read and played.
@@ -180,6 +184,7 @@ impl Default for MetadataAdapter {
             identify_gen: std::sync::atomic::AtomicU32::new(0),
             identify: crate::stores::Fetch::IDLE,
             images_gen: std::sync::atomic::AtomicU32::new(0),
+            images_changed: Default::default(),
             images: crate::stores::Fetch::IDLE,
             intros_gen: std::sync::atomic::AtomicU32::new(0),
             intros: crate::stores::Fetch::IDLE,
@@ -267,7 +272,7 @@ impl MetadataAdapter {
 #[derive(Clone, Default, PartialEq, Debug)]
 pub(crate) struct Spot {
     /// section id (0 hero, 1 tabs, 2 episodes, 3 related, 4 cast, 5 guest stars, 6 extras,
-    /// 7 season rail). Indexed by identity, not visual position — see [`SPOT_SECTION_SLOTS`].
+    /// 7 season rail, 8 collection). Indexed by identity, not visual position — see [`SPOT_SECTION_SLOTS`].
     pub(crate) section: c_int,
     /// focused item within that section
     pub(crate) col: c_int,
@@ -915,8 +920,8 @@ pub(crate) struct Stream {
     /// cannot reach it; on direct play a TEXT sidecar is fetched and drawn by `player::sidecar`
     /// instead ([`Stream::sidecar_renderable`]), and a transcode burns it.
     pub(crate) external: bool,
-    /// Server `Stream.key` — the sidecar's delivery path (`/library/streams/{id}`). Empty for every
-    /// embedded stream, which is exactly how `external` is derived.
+    /// The path a TEXT subtitle is fetched from as a file, external or embedded. Empty for every
+    /// other stream.
     pub(crate) key: String,
     /// Server `Stream.selected` — the server's CURRENT pick for this part, i.e. the track a user
     /// chose on ANY client (phone, web, another TV) and the one `select_streams` writes.
@@ -945,6 +950,14 @@ fn is_zero(v: &i64) -> bool {
     *v == 0
 }
 
+/// The subtitle codecs that are text the client can draw from a file.
+pub(crate) fn is_text_subtitle(codec: &str) -> bool {
+    matches!(
+        codec.to_ascii_lowercase().as_str(),
+        "srt" | "subrip" | "ass" | "ssa" | "vtt" | "webvtt" | "smi" | "sami" | "mov_text"
+    )
+}
+
 impl Stream {
     /// Can the CLIENT draw this sidecar on direct play? Only a TEXT format: `player::sidecar`
     /// preserves ASS/SSA scripts for native styled rendering and asks server for other formats
@@ -953,12 +966,14 @@ impl Stream {
     /// it stays a transcode-only row. An allow-list rather than "not an image codec", so a
     /// format nobody here has met is hidden instead of offered and then silently blank.
     pub(crate) fn sidecar_renderable(&self) -> bool {
-        self.external
-            && !self.key.is_empty()
-            && matches!(
-                self.codec.to_ascii_lowercase().as_str(),
-                "srt" | "subrip" | "ass" | "ssa" | "vtt" | "webvtt" | "smi" | "sami"
-            )
+        self.external && self.text_fetchable()
+    }
+
+    /// Can the server hand this track's text over as a file? True of an embedded text track too,
+    /// which is the only way to show one while transcoding: the HLS stream carries no subtitles
+    /// and the server is told never to burn them.
+    pub(crate) fn text_fetchable(&self) -> bool {
+        !self.key.is_empty() && is_text_subtitle(&self.codec)
     }
 
     /// Does this audio track carry **Dolby Atmos**?
@@ -1192,6 +1207,19 @@ impl Season {
 /// context menu's `SID`, the scrobble — addresses the right machine BY CONSTRUCTION rather than by
 /// a comment asking the next caller to remember `server::current_server()` is the wrong answer here.
 pub(crate) type Related = crate::catalog::CatalogMovie;
+
+/// The collection shelf holds at most this many titles. The heading leads to the rest.
+pub(crate) const COLLECTION_MAX: usize = 24;
+
+/// The collection a title belongs to, as its page shows it (#645): the OTHER titles, in the
+/// collection page's own order, under a heading that opens that page.
+#[derive(Clone, Default)]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct CollectionShelf {
+    pub(crate) rk: String,
+    pub(crate) title: String,
+    pub(crate) members: Vec<Related>,
+}
 
 /// Clone because the playing-item store keeps the played leaf's OWN chapters (see [`PlayingItem`]) —
 /// on the detail-page play path they are cloned from the already-loaded `Detail` rather than refetched.
@@ -1600,6 +1628,16 @@ pub(crate) struct Detail {
     /// valid.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) studios: Vec<String>,
+    /// The server's ids for [`Self::genres`] and [`Self::studios`], index for index (an empty
+    /// string where the server named one without an id): what a chip needs to open the grid of
+    /// everything that shares it. Skipped when empty, like `studios`, for the same round trip.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) genre_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) studio_ids: Vec<String>,
+    /// The item's tags, in server order. A tag has no id: its name is what the server filters by.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) tags: Vec<String>,
     pub(crate) cast: Vec<Cast>,
     /// Director[] tags, in server order — the hero's "Directed by …" line.
     pub(crate) directors: Vec<String>,
@@ -1641,6 +1679,9 @@ pub(crate) struct Detail {
     pub(crate) on_deck: Option<Episode>,
     pub(crate) cur_season: usize,
     pub(crate) related: Vec<Related>,
+    /// `None` for a title in no collection, alone in it, or on a server that cannot say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) collection: Option<CollectionShelf>,
     pub(crate) chapters: Vec<Chapter>,
     pub(crate) markers: Vec<Marker>, // intro / credits segments (leaf items only)
     pub(crate) ratings: Vec<Rating>, // review scores, critic-first (see convert_ratings)
@@ -1837,7 +1878,8 @@ fn set_watched_local(state: &mut MetadataState, sid: crate::registry::ServerId, 
         // a hub that lists an item alongside itself is not something this function should trust
         // itself to rule out.
         let mut hit = false;
-        for m in d.related.iter_mut() {
+        let members = d.collection.iter_mut().flat_map(|c| c.members.iter_mut());
+        for m in d.related.iter_mut().chain(members) {
             if crate::registry::same_item((m.sid, &m.rk), (sid, rk)) {
                 // the shared three-field flip (`watched`/`unwatched`/`resume_ms` move together, or
                 // the tile wears the progress bar it had before and shows no tick at all)
@@ -2308,6 +2350,27 @@ pub(crate) fn audio_ordinal(audio: &[Stream], i: usize) -> i32 {
         .enumerate()
         .filter(|(j, s)| (s.index, *j) < me)
         .count() as i32
+}
+
+/// The [`Stream::id`] standing for the stream the server numbers **0**.
+///
+/// The player reads id 0 as "no track", in every pick, menu and saved choice. Jellyfin numbers the
+/// files beside a film before the streams inside it, so its first external subtitle IS stream 0.
+/// That one stream takes an id no real index reaches; every other id is the index itself.
+/// Going in it is [`stream_id_of`], going back out to the server [`stream_index_of`].
+const STREAM_ZERO_ID: i64 = i32::MAX as i64;
+
+/// The app's id for the stream the server calls `index`. Never 0.
+pub(crate) fn stream_id_of(index: i32) -> i64 {
+    if index == 0 { STREAM_ZERO_ID } else { i64::from(index) }
+}
+
+/// The server's index for a stream id, or `None` when the id names no stream (0 or below).
+pub(crate) fn stream_index_of(id: i64) -> Option<i32> {
+    match id {
+        STREAM_ZERO_ID => Some(0),
+        _ => i32::try_from(id).ok().filter(|index| *index > 0),
+    }
 }
 
 /// The external subtitle the SERVER already has selected for this part and that this client can
@@ -4279,7 +4342,8 @@ impl ImagesState {
 
     /// Is there another page to ask for?
     pub(crate) fn has_more(&self) -> bool {
-        self.status == ImagesStatus::Ready && (self.images.len() as i32) < self.total
+        matches!(self.status, ImagesStatus::Ready | ImagesStatus::Applied | ImagesStatus::ApplyFailed)
+            && (self.images.len() as i32) < self.total
     }
 
     /// Append a LATER page (a "load more"): the first page keeps its place, the new pictures join
@@ -4324,13 +4388,13 @@ impl ImagesState {
     /// A "load more" is out: the status stays Loading so a second press is ignored, but the
     /// pictures already on screen are kept.
     fn mark_loading(&mut self) {
-        if self.status == ImagesStatus::Ready {
+        if self.has_more() {
             self.status = ImagesStatus::Loading;
         }
     }
 
     fn applying(&mut self) {
-        if matches!(self.status, ImagesStatus::Ready | ImagesStatus::ApplyFailed) {
+        if matches!(self.status, ImagesStatus::Ready | ImagesStatus::Applied | ImagesStatus::ApplyFailed) {
             self.status = ImagesStatus::Applying;
         }
     }
@@ -4375,7 +4439,7 @@ fn request_images(
         let adapter = std::sync::Arc::clone(adapter);
         let rk = rk.to_string();
         crate::task::spawn_small("images", move || {
-            let page = crate::jellyfin::images::list(sid, &rk);
+            let page = crate::jellyfin::images::list_kind(sid, &rk, crate::jellyfin::images::ImageKind::Primary, 0);
             adapter.images.post((gen, ImagesAnswer::List(page)), |old| old.0 < gen);
         })
     });
@@ -4432,8 +4496,8 @@ fn request_images_with_spawn(
     }
 }
 
-/// MAIN THREAD, NON-BLOCKING. Make one picture the item's `Primary` image. A WRITE on the server's
-/// own record, reached only from a press on a tile.
+/// MAIN THREAD, NON-BLOCKING. Make one picture the item's image of the KIND the grid is showing. A
+/// WRITE on the server's own record, reached only from a press on a tile.
 fn request_images_apply(
     state: &mut MetadataState,
     adapter: &std::sync::Arc<MetadataAdapter>,
@@ -4441,12 +4505,16 @@ fn request_images_apply(
     rk: &str,
     img: RemoteImage,
 ) {
+    let kind = state.images.kind();
     state.images.applying();
     request_images_apply_with_spawn(state, adapter, |gen| {
         let adapter = std::sync::Arc::clone(adapter);
         let rk = rk.to_string();
         crate::task::spawn_small("images", move || {
-            let ok = crate::jellyfin::images::apply(sid, &rk, &img);
+            let ok = crate::jellyfin::images::apply_kind(sid, &rk, kind, &img);
+            if ok {
+                adapter.images_changed.lock().unwrap_or_else(|e| e.into_inner()).push((sid, rk));
+            }
             adapter.images.post((gen, ImagesAnswer::Applied(ok)), |old| old.0 < gen);
         })
     });
@@ -4485,19 +4553,24 @@ pub(crate) fn pump_images(
     match answer {
         ImagesAnswer::List(page) => state.images.land_images(page),
         ImagesAnswer::More(page) => state.images.append_page(page),
-        ImagesAnswer::Applied(ok) => {
-            let changed = state.images.land_applied(ok);
-            if ok {
-                // The item's image tag changed on the server, so the page's own poster is stale:
-                // ask for the item again and `pump_detail` installs the new tag (which is what
-                // makes the artwork cache fetch the new picture rather than the old one).
-                if let Some((sid, rk)) = state.images.key() {
-                    request_detail(adapter, sid, &rk);
-                }
-            }
-            changed
+        ImagesAnswer::Applied(ok) => state.images.land_applied(ok),
+    }
+}
+
+/// MAIN THREAD, once a frame: the items whose artwork has just been replaced, for the artwork store
+/// to forget (`app::adapters::poster::image_changed`). The page on screen is asked for again when it
+/// is one of them, so a picture the item did not have before appears on it too.
+pub(crate) fn take_changed_images(
+    state: &MetadataState,
+    adapter: &std::sync::Arc<MetadataAdapter>,
+) -> Vec<String> {
+    let changed = std::mem::take(&mut *adapter.images_changed.lock().unwrap_or_else(|e| e.into_inner()));
+    for (sid, rk) in &changed {
+        if state.current.as_ref().is_some_and(|d| crate::registry::same_item((d.sid, &d.rk), (*sid, rk))) {
+            request_detail(adapter, *sid, rk);
         }
     }
+    changed.into_iter().map(|(_, rk)| rk).collect()
 }
 
 // ---- Local intros (#370) -----------------------------------------------------------------------

@@ -216,7 +216,8 @@ fn summary<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p
         p,
         Rect::new(
             layout::MAIN_X,
-            layout::SUMMARY_TOP,
+            // It heads the results, so it leaves with them.
+            layout::SUMMARY_TOP - screen.scroll.pos,
             0.0,
             crate::text::text_height(theme::size::LABEL, 0),
         ),
@@ -239,7 +240,7 @@ fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: 
         theme::CORNER,
         theme::SURFACE_PANEL,
         theme::SURFACE_PANEL,
-        if screen.editing { theme::CHROME_LIT } else { theme::HAIRLINE },
+        if screen.editing { theme::accent() } else { theme::HAIRLINE },
         0.0,
     );
     // **One vertical centre for the field's ink, keyboard up or down.** The box does not move
@@ -501,7 +502,7 @@ fn tile_art(kind: Kind, item: &Item) -> Art<'_> {
         (Kind::Person, Item::Tag(tag)) => Art::Person {
             sid: tag.sid,
             key: &tag.thumb,
-            res: (300, 300),
+            res: (300, 450),
         },
         (_, Item::Tag(tag)) if tag.thumb.is_empty() => Art::Poster(None),
         (_, Item::Tag(tag)) => Art::Thumb {

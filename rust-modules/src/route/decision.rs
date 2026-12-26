@@ -4352,8 +4352,8 @@ fn jellyfin_transcode_seek(
         cur_ceiling(ps),
         offset_secs.saturating_mul(10_000_000),
         &msid,
-        Some(cur_audio_sid(ps) as i32),
-        None,
+        chosen_audio_index(ps),
+        None, // the client draws every subtitle itself (`player::sidecar`), so none is named
     );
     let Ok(info) = c.playback_info(rk, &msid, &body) else {
         reject_preparation();
@@ -4846,6 +4846,29 @@ static UP_NEXT_POLICY: AtomicU8 = AtomicU8::new(0);
 static UP_NEXT_WINDOW_S: AtomicI64 =
     AtomicI64::new(crate::server::session::UP_NEXT_WINDOW_DEFAULT_S);
 
+/// Episodes that may start by themselves with nobody at the remote. 0 = never ask.
+static STILL_WATCHING: AtomicU8 = AtomicU8::new(0);
+
+pub(crate) fn still_watching() -> u8 {
+    STILL_WATCHING.load(Ordering::Relaxed)
+}
+
+/// Restore the persisted step without writing it back, exactly as [`restore_up_next_policy`].
+pub(crate) fn restore_still_watching(episodes: u8) {
+    #[cfg(test)]
+    crate::testlock::assert_held("the still-watching limit (restore_still_watching)");
+    STILL_WATCHING.store(episodes, Ordering::Relaxed);
+}
+
+/// Blocking persistence seam; Settings dispatches it on the storage worker.
+pub(crate) fn set_still_watching(episodes: u8) -> bool {
+    let saved = crate::server::session::update_with_outcome(|s| Some(s.with_still_watching(episodes)))
+        .is_some_and(|write| matches!(write.classify(),
+            crate::server::session::async_persistence::CompletionOutcome::Durable(_)));
+    if saved { restore_still_watching(episodes); }
+    saved
+}
+
 pub(crate) fn up_next_policy() -> crate::server::session::UpNextPolicy {
     match UP_NEXT_POLICY.load(Ordering::Relaxed) {
         1 => crate::server::session::UpNextPolicy::Ask,
@@ -4962,27 +4985,6 @@ pub(crate) fn set_up_next_window_s(seconds: i64) -> bool {
     saved
 }
 
-/// **Whether the Library leads with the section's Recently Added shelf** — opt-in, off by
-/// default (#297). A process-wide atomic beside the other preferences the Library reads while
-/// building its document: the filter runs per landing, and a lock in that path would be a lock in
-/// a screen's sync.
-static SHOW_RECENTLY_ADDED: AtomicBool = AtomicBool::new(false);
-
-pub(crate) fn show_recently_added() -> bool {
-    SHOW_RECENTLY_ADDED.load(Ordering::Relaxed)
-}
-
-/// Restore the persisted preference without writing it back, exactly as
-/// [`restore_up_next_policy`]. The `#[cfg(test)]` lock guard is that function's: the atomic is a
-/// process global read without a lock, so a test writing it mid another test's read flakes.
-pub(crate) fn restore_show_recently_added(on: bool) {
-    #[cfg(test)]
-    crate::testlock::assert_held("the recently-added preference (restore_show_recently_added)");
-    SHOW_RECENTLY_ADDED.store(on, Ordering::Relaxed);
-}
-
-
-
 /// **What each series was last watched with**, held as the process copy the resolve worker reads.
 ///
 /// A `Mutex<Vec<_>>` rather than a session read for the reason every preference here has a process
@@ -5083,7 +5085,7 @@ pub(crate) fn remember_library_view_mode(key: i64, mode: u8) {
 
 /// **The search scope a Library page asks for** — `Some(kind)` when the magnifying glass is
 /// pressed over a library (search only that kind), `None` for the account-wide search. A process
-/// global beside [`SHOW_RECENTLY_ADDED`]: the Library sets it in the same frame it emits the
+/// global beside the marker policy: the Library sets it in the same frame it emits the
 /// Search request, and the search store reads it when it spawns its first fetch.
 static SEARCH_SCOPE: Mutex<Option<crate::browse::SecKind>> = Mutex::new(None);
 
@@ -6295,6 +6297,12 @@ fn apply_plan(ps: &mut PlaybackSession, meta: &mut crate::stores::metadata::Meta
             plan.sub_sid
         ));
         crate::player::request_subtitle(ord);
+        // The same track as a file, for the day this playback becomes a transcode.
+        if let Some(s) = meta.view().playing().and_then(|item| item.subs.iter().find(|s| s.id == plan.sub_sid)) {
+            if s.text_fetchable() {
+                crate::player::sidecar::select(cur_sid(ps), s.id, s.key.clone(), s.codec.clone(), true);
+            }
+        }
     }
     // A retry carried its subtitle offset through the reset (`reset_track_selection`); hold it to
     // the range of the subtitle that actually landed, so an advance never outlives its sidecar.
@@ -6330,6 +6338,17 @@ pub(crate) fn retranscode_for(ps: &mut PlaybackSession, expected: &WorkerTicket,
     jellyfin_retranscode_as(ps, expected, offset_secs)
 }
 
+/// The audio track to name in a re-cut. `None` when nothing was chosen (the unset id is 0).
+fn chosen_audio_index(ps: &PlaybackSession) -> Option<i32> {
+    crate::metadata::stream_index_of(cur_audio_sid(ps))
+}
+
+/// The `MediaSource` being played: the picked version's id, else the item's own.
+pub(crate) fn cur_media_source_id(ps: &PlaybackSession) -> String {
+    let part = ps.request.as_ref().map(|request| request.part.as_str()).unwrap_or_default();
+    crate::route::media_source_id_for(&cur_rk(ps), part).to_string()
+}
+
 /// Rebuild the current item under `contract` (issue #266: the whole encode shape, enhancement
 /// included). Publishes `cur_contract` and `cur_enhancement` only after server accepted it — the
 /// applied enhancement is never written at the selection (I9).
@@ -6359,13 +6378,12 @@ fn jellyfin_retranscode_as(
     let msid = crate::route::media_source_id_for(&rk, &part).to_string();
     // The chosen track, by the stream INDEX the server selects on (`convert_stream` mirrors
     // Jellyfin's `Index` into `Stream.id`, and `cur_audio_sid` holds the user's pick).
-    let audio_index = cur_audio_sid(ps) as i32;
     let body = crate::jellyfin::profile::playback_info_body_for(
         cur_ceiling(ps),
         offset_secs.max(0).saturating_mul(10_000_000),
         &msid,
-        Some(audio_index),
-        None,
+        chosen_audio_index(ps),
+        None, // the client draws every subtitle itself (`player::sidecar`), so none is named
     );
     let info = c.playback_info(&rk, &msid, &body).ok()?;
     if let Some(code) = info.error_code.as_deref() {
@@ -6427,7 +6445,8 @@ fn jellyfin_retranscode_as(
     // NEVER log the URL (it ends in `api_key=…`). The rk, the track and the offset are the whole
     // diagnostic value here.
     crate::player::log(&format!(
-        "retranscode rk={rk} audio={audio_index} offset={offset_secs} -> jellyfin transcode start"
+        "retranscode rk={rk} audio={:?} offset={offset_secs} -> jellyfin transcode start",
+        chosen_audio_index(ps)
     ));
     Some(url)
 }

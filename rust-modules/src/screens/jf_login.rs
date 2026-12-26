@@ -297,14 +297,11 @@ impl JfLoginScreen {
         // loop renders no frame - without it the parked pop sat uncommitted forever.
         if in_quick_connect() {
             // Stop whatever the worker is doing and put the store back in the one phase that
-            // means "no attempt in flight". `reset` bumps the epoch, so an answer still on the
-            // wire is discarded instead of landing on a screen that has left; `cancel` after it
-            // is what makes the worker give up at its next poll rather than at the end of its
-            // budget. `cancel` alone left the phase at `Working`/`Failed`, which is what pinned
-            // the form.
+            // means "no attempt in flight". `reset` bumps the epoch, so the worker gives up at its
+            // next poll and an answer still on the wire is discarded instead of landing on a
+            // screen that has left.
             if qc::phase() != qc::Phase::Editing {
                 qc::reset();
-                qc::cancel();
             }
             qc::set_add_mode(false);
             self.qc_fail = None;
@@ -319,6 +316,11 @@ impl JfLoginScreen {
             fx.invalidate(crate::ui::present::Provenance::Input);
             Handled::Yes
         } else if signin::add_mode() || self.settings {
+            // Leaving is a cancel: without it the server's late yes still signed the user in to
+            // the server they had just walked away from.
+            if signin::phase() != Phase::Editing {
+                signin::reset();
+            }
             signin::set_add_mode(false);
             qc::set_add_mode(false);
             fx.push(Fx::Nav(NavOp::Pop));
@@ -355,7 +357,7 @@ impl JfLoginScreen {
         } else if elem == ROW_QUICK_CONNECT {
             // The code flow without the detour through Settings. Add mode is what makes this
             // screen draw the Quick Connect form. On a first boot the server list is empty, so
-            // the worker's `append_server` writes the single entry a sign-in would have written.
+            // landing writes the single entry a sign-in would have written.
             qc::set_add_mode(true);
             self.qc_fail = None;
             self.dirty = true;
@@ -395,6 +397,9 @@ impl JfLoginScreen {
     }
 
 }
+
+/// The side padding of a form row: label and value stay clear of the focus plate's edge.
+const PAD: f32 = 24.0;
 
 /// The password's on-row rendering. Masked ALWAYS, including while editing: the row is drawn
 /// under the system keyboard, which shows the real text itself — doubling it in clear on our
@@ -696,7 +701,6 @@ impl JfLoginScreen {
         }
         let line_col = theme::with_a(theme::CHROME_TEXT, 0.1);
         let rows: Vec<&Row> = self.table.sections.iter().flat_map(|s| s.rows.iter()).collect();
-        const PAD: f32 = 24.0;
         let _clip = f.clip(p, Rect::FULL);
         for (i, row) in rows.iter().enumerate() {
             let rect = self.row_rect(i);
@@ -704,13 +708,15 @@ impl JfLoginScreen {
             let focused = f.cx.focus.current == Some(FocusKey { entry: self.entry, elem: i as u32 });
             if focused {
                 if self.editing == Some(i) {
-                    let r = rect.inset(2.0);
-                    p.rect(r, theme::CORNER, self.selection_fill(), self.selection_fill(), 0.0);
+                    p.rect(rect, theme::CORNER, theme::ACCENT, theme::ACCENT, 0.0);
+                    p.rect(rect.inset(3.0), theme::CORNER, self.selection_fill(), self.selection_fill(), 0.0);
                 } else {
                     crate::ui::widgets::focus_plate(p, rect, theme::CORNER);
                 }
             }
-            let (quiet, plain) = if focused { (theme::FOCUS_INK, theme::FOCUS_INK) } else { (dim, theme::CHROME_TEXT) };
+            // A field being typed in is a dark well, so it keeps the resting inks.
+            let lit = focused && self.editing != Some(i);
+            let (quiet, plain) = if lit { (theme::FOCUS_INK, theme::FOCUS_INK) } else { (dim, theme::CHROME_TEXT) };
             let ink = if row.dim { quiet } else { plain };
             draw_run(p, &row.label, Rect::new(rect.x + PAD, rect.y + 29.0, rect.w - 260.0 - PAD, 26.0), 26, ink, false);
             if !row.detail.is_empty() {
@@ -909,20 +915,22 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
             let focused = f.cx.focus.current == Some(FocusKey { entry: self.entry, elem: i as u32 });
             if focused {
                 if self.editing == Some(i) {
-                    let r = rect.inset(2.0);
-                    p.rect(r, theme::CORNER, self.selection_fill(), self.selection_fill(), 0.0);
+                    p.rect(rect, theme::CORNER, theme::ACCENT, theme::ACCENT, 0.0);
+                    p.rect(rect.inset(3.0), theme::CORNER, self.selection_fill(), self.selection_fill(), 0.0);
                 } else {
                     crate::ui::widgets::focus_plate(p, rect, theme::CORNER);
                 }
             }
-            let (quiet, plain) = if focused { (theme::FOCUS_INK, theme::FOCUS_INK) } else { (dim, theme::CHROME_TEXT) };
+            // A field being typed in is a dark well, so it keeps the resting inks.
+            let lit = focused && self.editing != Some(i);
+            let (quiet, plain) = if lit { (theme::FOCUS_INK, theme::FOCUS_INK) } else { (dim, theme::CHROME_TEXT) };
             let ink = if row.dim { quiet } else { plain };
-            draw_run(p, &row.label, Rect::new(rect.x, rect.y + 29.0, rect.w - 260.0, 26.0), 26, ink, false);
+            draw_run(p, &row.label, Rect::new(rect.x + PAD, rect.y + 29.0, rect.w - 260.0 - PAD, 26.0), 26, ink, false);
             if !row.detail.is_empty() {
-                draw_run(p, &row.detail, Rect::new(rect.x, rect.y + 69.0, rect.w - 260.0, 20.0), 20, quiet, false);
+                draw_run(p, &row.detail, Rect::new(rect.x + PAD, rect.y + 69.0, rect.w - 260.0 - PAD, 20.0), 20, quiet, false);
             }
             let mid = rect.y + 19.0 + 73.0 * 0.5;
-            let mut x = rect.x + rect.w;
+            let mut x = rect.x + rect.w - PAD;
             if let Some(icon) = row.ticon {
                 let isz = 24.0;
                 x -= isz;
@@ -935,7 +943,7 @@ impl<H: AppLike> Screen<H> for JfLoginScreen {
                     crate::ui::label::Label::new(cs.as_ptr(), 24, vink)
                         .h(crate::ui::label::HAlign::Right)
                         .v(crate::ui::label::VAlign::Middle)
-                        .draw(p, Rect::new(rect.x, rect.y + 19.0, x - rect.x, 73.0));
+                        .draw(p, Rect::new(rect.x + PAD, rect.y + 19.0, x - rect.x - PAD, 73.0));
                 }
             }
             f.stop(p, pointer_stop(self.entry, i as u32, rect, Rect::FULL, self.editing.is_some()));
@@ -1139,6 +1147,12 @@ mod tests {
         assert!(
             max_channel_delta >= 0.1,
             "editing tint should be visibly distinct"
+        );
+        // The row's label and value stay light while editing, so the fill has to stay dark (#648).
+        let luma = |c: [f32; 4]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        assert!(
+            luma(theme::CHROME_TEXT) - luma(theme::TABLE_FIELD_EDITING_FILL) > 0.6,
+            "what is being typed must be readable"
         );
     }
 
@@ -1390,7 +1404,7 @@ mod tests {
 
     /// **RED FIRST (owner, on his set): "no tira hacia atrás, no puedo salir de esa config".**
     ///
-    /// The Quick Connect leg answered BACK with `qc::cancel()` and `Handled::Yes` whenever the
+    /// The Quick Connect leg answered BACK with a bare cancel flag and `Handled::Yes` whenever the
     /// phase was not `Editing`. A cancelled poll lands as `Failed(TimedOut)` - also not `Editing` -
     /// so from that moment every BACK press cancelled an attempt that was already over, the press
     /// was spent, and the screen stayed. With OK inert in the same phase the form had no exit at
@@ -1449,6 +1463,7 @@ mod tests {
         assert_eq!(handled, Handled::Yes);
         assert_eq!(pop_count(&out), 1, "an in-flight fetch never traps the form");
         assert!(!signin::add_mode(), "and the add-server mode is disarmed");
+        assert_eq!(signin::phase(), Phase::Editing, "and the attempt is retired, not left to land");
     }
 
     /// The failure line says "vuelve a empezar", so the row and the field must answer OK again

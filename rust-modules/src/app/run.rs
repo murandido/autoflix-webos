@@ -1196,6 +1196,11 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
                 my,
                 crate::ui::machine::Tick { ms: app.last_input, dt_us: 0 },
             ));
+            // Derived from the motion itself, so it is not recorded: a replay's motion steps again.
+            let dy = app.ptr.edge_step(my, app.last_input);
+            if dy != 0 {
+                push_wheel(app, dy);
+            }
             return;
         }
         // `Route::Profiles | Route::Search | Route::ItemMenu` are deliberately absent (phases
@@ -1349,24 +1354,7 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
                 // `wheel:0` token — not a step in either direction
                 return;
             }
-            if super::bridge::search_owns_input(&app.pages) {
-                app.inputs.push(crate::ui::machine::InputEvent {
-                    at: crate::ui::machine::Tick { ms: app.last_input, dt_us: 0 },
-                    source: crate::ui::machine::Source::Sdl,
-                    kind: crate::ui::machine::InputKind::Wheel { dy: dy as f32 },
-                });
-            } else if super::bridge::owns_input(&app.pages) {
-                // A tick becomes the DIRECTION KEY it stands for (`bridge::wheel_input`),
-                // rather than a `Wheel` the family's tables would each have to interpret:
-                // one tick is one row, which is what `on_updown(±1)` meant. `RepeatGate`
-                // is deliberately NOT applied — a wheel gesture's ticks are the user's own
-                // cadence and the gate is armed against the remote's 50 ms hardware
-                // repeat, so sharing it would let a held key mute a scroll and vice versa.
-                app.inputs.extend(super::bridge::wheel_input(
-                    dy,
-                    crate::ui::machine::Tick { ms: app.last_input, dt_us: 0 },
-                ));
-            }
+            push_wheel(app, dy);
             // `Route::Search` is deliberately absent here: `search_owns_input()` above
             // already took every wheel tick on this route and returned.
         }
@@ -1390,6 +1378,25 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
         } else {
             crate::textinput::on_event(&app.ev);
         }
+    }
+}
+
+/// One vertical scroll step, for whoever owns the input: the wheel's, or the pointer's at an edge.
+fn push_wheel(app: &mut App, dy: i32) {
+    let at = crate::ui::machine::Tick { ms: app.last_input, dt_us: 0 };
+    if super::bridge::search_owns_input(&app.pages) {
+        app.inputs.push(crate::ui::machine::InputEvent {
+            at,
+            source: crate::ui::machine::Source::Sdl,
+            kind: crate::ui::machine::InputKind::Wheel { dy: dy as f32 },
+        });
+    } else if super::bridge::owns_input(&app.pages) {
+        // A tick becomes the DIRECTION KEY it stands for (`bridge::wheel_input`), rather than a
+        // `Wheel` the family's tables would each have to interpret: one tick is one row.
+        // `RepeatGate` is deliberately NOT applied: a wheel gesture's ticks are the user's own
+        // cadence and the gate is armed against the remote's 50 ms hardware repeat, so sharing it
+        // would let a held key mute a scroll and vice versa.
+        app.inputs.extend(super::bridge::wheel_input(dy, at));
     }
 }
 
@@ -1451,6 +1458,9 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         // end-of-stream: the pipeline drained at the credits → hand off to Up Next when the
         // show has another episode queued, else leave the player (back to the detail page or
         // home, whichever is behind), instead of freezing on the last frame.
+        if let Some(player) = super::bridge::player_mut(&mut app.pages) {
+            player.unattended.observe(app.last_input, fr.now);
+        }
         if playback_may_run(app) && super::bridge::player(&app.pages).is_some() && crate::player::ended() {
             let handed_off_to_up_next = finish_playback(&mut app.player.session,
                 &mut app.adapters.player,
@@ -1458,6 +1468,9 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
                 &mut app.pages,
                 &mut app.bridge,
             );
+            if let Some(player) = super::bridge::player_mut(&mut app.pages).filter(|_| handed_off_to_up_next) {
+                player.unattended.went_on();
+            }
             // dev: REPLAY AFTER COMPLETION (#46) — `crate::dev::scenarios::maybe_replay_after_eos`.
             // `finish_playback`'s return, not `app.route()`: `exit_player`'s `PopTo` only PARKS
             // the navigation (applied at the next commit), so the route still reads `Player` here
@@ -1490,6 +1503,8 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
                 if let Some(player) = super::bridge::player_mut(&mut app.pages) {
                     player.up_next.cancel(); // nothing queued after all — don't re-fire
                 }
+            } else if let Some(player) = super::bridge::player_mut(&mut app.pages) {
+                player.unattended.went_on();
             }
         }
         // post-playback home refresh (armed by every exit_player): refetch the hubs so
@@ -1507,6 +1522,8 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
             // Bridge-owned Browse store through `Bridge::browse_run`.
             app.bridge.browse_run(crate::stores::browse::BrowseCmd::HubsInvalidateAll);
             log("home: hubs refresh queued after playback");
+            // …and the page the player was opened from, whose resume point is now the old one.
+            refresh_played_detail(&mut app.pages, &mut app.bridge);
         }
         // (The lost-keyup safety net and the CLIENT-SIDE LONG-PRESS REPEAT stood here — the one
         // hold-to-move path for every discrete focus list, driven by `App::held_key` at 110 ms so
@@ -1642,6 +1659,12 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
                     } else {
                         player.up_next.cancel();
                     }
+                } else if player.up_next.asking
+                    && crate::ui::up_next::is_shown(player.slot)
+                    && crate::ui::up_next::countdown_may_run(bare, player.hud.nav.focus == 1, player.hud.nav.btn)
+                {
+                    // A question nobody can see is not one: the card stays up until it is answered.
+                    player.hud.extend(fr.now, HUD_LINGER_MS);
                 }
                 // when the HUD auto-hides, park focus back on the scrubber so the next reveal
                 // is clean
@@ -2031,6 +2054,11 @@ fn land_server_switch(app: &mut App) {
     };
     let Some(client) = client else {
         crate::log("jellyfin: server switch refused - the server did not answer");
+        // After a disconnect there is no client to fall back on: every page would sit empty with no
+        // way to say why. The form is where a server can be named again.
+        if crate::jellyfin::client().is_none() {
+            land_on_sign_in(app);
+        }
         crate::ui::idle::invalidate();
         return;
     };
@@ -2052,20 +2080,32 @@ fn land_server_switch(app: &mut App) {
 /// survivor's sign-in is the worker's, exactly as a picker row's switch is.
 fn jellyfin_disconnect_server(app: &mut App) {
     let remaining = crate::jellyfin::boot::remove_active();
+    crate::jellyfin::switch::abandon();
     crate::jellyfin::uninstall();
     crate::jellyfin::signin::reset();
     if remaining.servers.is_empty() {
         crate::jellyfin::boot::erase_config();
-        super::bridge::dismiss_surfaces(&mut app.pages);
-        super::bridge::nav_root(&mut app.pages, AppArg::Login);
+        land_on_sign_in(app);
     } else {
         crate::jellyfin::boot::save_servers(&remaining.servers, remaining.active);
         let active = remaining.active;
-        if let Some(entry) = remaining.servers.get(active).cloned() {
-            crate::jellyfin::switch::start(active, entry);
+        let started = remaining
+            .servers
+            .get(active)
+            .cloned()
+            .is_some_and(|entry| crate::jellyfin::switch::start(active, entry));
+        if started {
+            super::bridge::dismiss_surfaces(&mut app.pages);
+        } else {
+            land_on_sign_in(app);
         }
-        super::bridge::dismiss_surfaces(&mut app.pages);
     }
+}
+
+/// No server is signed in and none is on its way: the sign-in form, with nothing above it.
+fn land_on_sign_in(app: &mut App) {
+    super::bridge::dismiss_surfaces(&mut app.pages);
+    super::bridge::nav_root(&mut app.pages, AppArg::Login);
 }
 
 /// The update phase: per-route screen updates (which run the route-gated store pumps), the
@@ -2124,16 +2164,14 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
                 app.bridge.update_home_chrome(&mut app.pages, &mut app.glass, fr.dt);
             });
             fr.underlay_moving |= moving;
-        } else if (!super::bridge::host_frozen(&app.pages)
-            || super::bridge::bar_surface_open(&app.pages))
-            && crate::ui::screen::ScreenArg::chrome(&app.route()) == crate::ui::machine::Chrome::TabBar
-        {
-            // **Every other page that wears the shared bar** — today the favourites collection,
-            // which is a `Content(Collection)` page rather than a tab of its own. Without an arm
+        } else if super::bridge::steps_shared_bar(&app.pages) {
+            // **Everything else that wears the shared bar**: the favourites collection, which is a
+            // `Content(Collection)` page rather than a tab of its own, and Settings over any page,
+            // including the ones with no bar. Without an arm
             // here the strip's capsule, scroll and chip springs freeze at whatever the page the
             // viewer left had them at: the selection capsule then rests mid-travel on the pill
             // BEFORE the pressed one, which is exactly the "Favoritos leaves Series shaded"
-            // defect. One predicate (`ScreenArg::chrome`) rather than a fourth route name, so a
+            // defect. One predicate (`steps_shared_bar`) rather than a fourth route name, so a
             // page that starts wearing the bar cannot be forgotten the same way.
             let (_, moving) = crate::ui::idle::scoped_motion(|| {
                 app.bridge.update_home_chrome(&mut app.pages, &mut app.glass, fr.dt);
@@ -2338,6 +2376,12 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
         // …and the same for *Edit images* (#369) and the local intros (#370): each is one landing
         // from the worker, and each grows or settles a surface without a keypress.
         if app.bridge.metadata_pump_images() {
+            crate::ui::idle::invalidate();
+        }
+        // A replaced picture is stale on EVERY surface that draws the item - its page, the library
+        // grid, Home, a search - and they all resolve it through the one artwork store.
+        for item in app.bridge.metadata_take_changed_images() {
+            super::adapters::poster::image_changed(&item);
             crate::ui::idle::invalidate();
         }
         if app.bridge.metadata_pump_intros() {
@@ -2620,8 +2664,7 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
                 AppArg::Library => crate::focusprobe::Screen::Library,
                 AppArg::Content(crate::screens::registry::ContentArg::Detail { .. }) =>
                     crate::focusprobe::Screen::Detail,
-                AppArg::Content(crate::screens::registry::ContentArg::Person { .. }
-                    | crate::screens::registry::ContentArg::Filmography { .. }) => crate::focusprobe::Screen::Person,
+                AppArg::Content(crate::screens::registry::ContentArg::Person { .. }) => crate::focusprobe::Screen::Person,
                 AppArg::Content(crate::screens::registry::ContentArg::Collection(_)) =>
                     crate::focusprobe::Screen::Collection,
                 AppArg::Search => crate::focusprobe::Screen::Search,

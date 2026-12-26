@@ -497,15 +497,9 @@
   "browse.person.age": "{age} anos",
   "browse.person.born": "Nascimento: {date}",
   "browse.person.born_place": "Nascimento: {date}, {place}",
-  "browse.person.credits": {
-    "one": "{count} crédito · Mais novos primeiro.",
-    "many": "{count} créditos · Mais novos primeiro.",
-    "other": "{count} créditos · Mais novos primeiro."
-  },
   "browse.person.died": "Morte: {date}",
   "browse.person.empty": "Nada desta pessoa está nas suas bibliotecas",
   "browse.person.eyebrow": "Pessoa",
-  "browse.person.filmography": "Filmografia",
   "browse.person.films": {
     "one": "{count} filme",
     "many": "{count} filmes",
@@ -513,7 +507,6 @@
   },
   "browse.person.library_both": "{films} e {shows} nesta biblioteca",
   "browse.person.library_one": "{titles} nesta biblioteca",
-  "browse.person.other": "Outros",
   "browse.person.shows": {
     "one": "{count} série",
     "many": "{count} séries",
@@ -567,5 +560,8 @@
   "browse.search.unreachable": "Sem conexão: {sources}",
   "browse.search.your_server": "seu servidor",
   "browse.view.networks": "Emissoras",
-  "browse.view.upcoming": "Em breve"
+  "browse.view.upcoming": "Em breve",
+  "browse.detail.tags": "Etiquetas",
+  "browse.detail.written_by": "Roteiro",
+  "browse.listing.empty": "Nada por aqui ainda"
 }

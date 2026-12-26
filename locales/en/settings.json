@@ -345,14 +345,6 @@
   "value": "Preferences",
   "description": "Settings, consent or sign-in UI: settings.preferences.section"
  },
- "settings.library.recently_added": {
-  "value": "Show recently added",
-  "description": "Settings, consent or sign-in UI: the switch that leads a library with its recently added shelf."
- },
- "settings.library.recently_added.detail": {
-  "value": "Lead Movies and TV Shows with new arrivals.",
-  "description": "Settings, consent or sign-in UI: the show-recently-added switch's detail line."
- },
  "settings.library.collections": {
   "value": "Show collections",
   "description": "Settings, consent or sign-in UI: the switch that shows the Collections tab in libraries."
@@ -400,6 +392,22 @@
  "settings.playback.up_next_off": {
   "value": "Do not offer",
   "description": "Settings, consent or sign-in UI: settings.playback.up_next_off"
+ },
+ "settings.playback.still_watching": {
+  "value": "Still watching?",
+  "description": "Settings, Playback: title of the row that sets when the player asks whether anybody is still there."
+ },
+ "settings.playback.still_watching_off": {
+  "value": "Off",
+  "description": "Still watching? picker: never ask."
+ },
+ "settings.playback.still_watching_limit": {
+  "value": "{episodes} episodes or {minutes} min",
+  "description": "Still watching? picker: ask after this many episodes or minutes without input, whichever comes first. episodes is 2, 3, 5 or 8.",
+  "args": {
+   "episodes": "i64",
+   "minutes": "i64"
+  }
  },
  "settings.playback.up_next_window": {
   "value": "Up Next card timing",
@@ -958,6 +966,10 @@
  "settings.playback.up_next.detail": {
   "value": "What to do when it ends.",
   "description": "Settings root: the next-episode row's detail line."
+ },
+ "settings.playback.still_watching.detail": {
+  "value": "Asks before going on when nobody touches the remote.",
+  "description": "Settings root: the still-watching row's detail line."
  },
  "settings.playback.up_next_window.detail": {
   "value": "How long before the card appears.",

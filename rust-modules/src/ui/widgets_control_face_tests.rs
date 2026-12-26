@@ -374,11 +374,11 @@ fn the_unkeyed_idle_face_is_the_one_whose_polarity_cannot_flip() {
 /// The video film needs an edge of its own: applying the keyed card constant unchanged leaves
 /// only a 0.12-alpha step over the film, which disappeared on the panel. The idle unkeyed rim
 /// must therefore be brighter and wider than the keyed constant, while remaining visibly below
-/// the pure-white focused edge so focus still has somewhere to go.
+/// the focused edge so focus still has somewhere to go.
 #[test]
 fn an_idle_control_over_video_keeps_a_visible_edge_below_focus() {
     let (idle, idle_top, idle_w) = control_rim_spec(false, ControlGround::Unkeyed);
-    let (focus, focus_top, focus_w) = control_rim_spec(true, ControlGround::Unkeyed);
+    let (focus, focus_top, _) = control_rim_spec(true, ControlGround::Unkeyed);
     assert!(
         idle[3] > theme::CARD_SHEEN[3],
         "the film needs more edge than a keyed dark plate"
@@ -388,18 +388,13 @@ fn an_idle_control_over_video_keeps_a_visible_edge_below_focus() {
         idle_w > theme::CARD_SHEEN_W,
         "device rasterization needs the full unkeyed width"
     );
-    assert_eq!(
-        idle_w, focus_w,
-        "ground owns one stroke geometry; state owns its brightness"
-    );
     assert!(idle_top > 0.0, "idle keeps the shared lamp on its crown");
     assert_eq!(
         focus_top, 0.0,
-        "nothing is brighter than the focused white edge"
+        "the edge is one flat colour"
     );
 
-    assert_eq!(focus, theme::CONTROL_RIM_FOCUS_UNKEYED);
-    let _ = (focus_top, focus_w);
+    assert_eq!(focus, theme::FOCUS_RIM, "over video too, the amber fill is the mark and its edge is its own colour");
     let constant = (
         theme::CARD_SHEEN,
         theme::GLASS_RIM_LIGHT[3] - theme::CARD_SHEEN[3],
@@ -464,11 +459,9 @@ fn the_ground_reaches_the_standalone_pill_and_stops_at_a_segment() {
         pill(ControlGround::Unkeyed, false).0,
         Some(theme::CONTROL_IDLE_FILL_UNKEYED)
     );
-    assert_eq!(
-        pill(ControlGround::Keyed, true),
-        pill(ControlGround::Unkeyed, true),
-        "this standalone tab has no ambient palette input, so only its idle ground treatment moves"
-    );
+    for ground in [ControlGround::Keyed, ControlGround::Unkeyed] {
+        assert_eq!(pill(ground, true).0, Some(theme::FOCUS_PLATE), "focus is the filled face on every ground");
+    }
 
     let seg = |g: ControlGround, selected: bool| {
         TabPill::new(c"Season 1".as_ptr(), theme::size::BODY, f)
@@ -516,7 +509,7 @@ fn the_focus_cast_is_a_contact_and_a_pool_at_twice_the_css_blur() {
 }
 
 #[test]
-fn a_selected_player_tab_keeps_a_quiet_face_until_it_owns_focus() {
+fn a_selected_player_tab_keeps_its_quiet_face_under_focus() {
     let pill = || TabPill::new(c"Chapters".as_ptr(), theme::size::BODY, Rect::new(0.0, 0.0, 200.0, 64.0))
         .ground(ControlGround::Unkeyed).selected(true);
     let selected = pill().face();

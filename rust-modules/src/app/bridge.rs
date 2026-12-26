@@ -157,7 +157,7 @@ impl Host for AppHost {
     type Views<'a> = AppViews<'a>;
     type Init = BridgeInit;
     // Entry-owned content memory preserves Detail's Spot and the stable element registries
-    // of Detail, Person and Filmography across eviction. The opaque payload belongs to the
+    // of Detail and Person across eviction. The opaque payload belongs to the
     // screen bundle; current focus and group cursors remain the input engine's state.
     type Memory = PageMemory;
 
@@ -596,13 +596,6 @@ impl Bridge {
         let Some(page) = entry.inst.as_ref().and_then(|instance| instance.screen.as_any())
             .and_then(|page| page.downcast_ref::<crate::screens::library::LibraryScreen>()) else { return false };
         matches!(page.probe_viewport(d.input.engine.current(InputOwner::Entry(entry.id))).0, "grid" | "shelf")
-    }
-
-    /// Open the Library filtered by one genre — a detail page's genre chip. The name travels on
-    /// the mounter and the Library resolves it against its own genre list once the listing is up.
-    pub(crate) fn open_library_genre(&mut self, genre: &str) {
-        self.mounter.pending_genre = Some(genre.to_string());
-        self.mounter.library_kind = None;
     }
 
     pub(crate) fn enter_library(&mut self, kind: crate::browse::SecKind) {
@@ -1218,6 +1211,11 @@ impl Bridge {
         self.stores.metadata.pump_images(&self.stores.landgate)
     }
 
+    /// The items whose artwork the server has just replaced (see `metadata::take_changed_images`).
+    pub(crate) fn metadata_take_changed_images(&mut self) -> Vec<String> {
+        self.stores.metadata.take_changed_images()
+    }
+
     /// The `MetadataStore`'s local-intros landing (#370), `app/run.rs`'s route-unconditional pump.
     pub(crate) fn metadata_pump_intros(&mut self) -> bool {
         self.stores.metadata.pump_intros(&self.stores.landgate)
@@ -1435,14 +1433,12 @@ impl Rig<AppHost> for Bridge {
         }
         let chrome = self.chrome.read(self.strip.chip_expand_pos());
         self.strip.draw(chrome.labels, p, glass.tab_band_mut());
-        // The bar's two right-hand action discs — Search and Settings (owner, 2026-12-16:
-        // "buscador junto con ajustes"): the accent plate when focused or when they name the
-        // page that is up (Settings on Ajustes, Search on Buscar).
+        // The bar's right-hand action disc, Search: the amber plate is the focus alone, and on
+        // the Search page itself the resting mark wears the accent, as the current tab does.
         let focus_elem = parts.focus.current.map(|key| key.elem);
-        let search_lit = focus_elem == Some(crate::ui::dispatch::STRIP_BASE + 3)
-            || matches!(arg, AppArg::Search);
+        let search_lit = focus_elem == Some(crate::ui::dispatch::STRIP_BASE + 3);
         crate::ui::widgets::draw_bar_disc(
-            p, search_lit, crate::ui::icons::Icon::Search,
+            p, search_lit, matches!(arg, AppArg::Search), crate::ui::icons::Icon::Search,
             crate::ui::widgets::SEARCH_DISC_FRAME,
         );
         crate::ui::widgets::profile_chip_with(p, chrome.profile, chrome.chip_expand);
@@ -2225,9 +2221,7 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
             } else { out.push_str("- epwatched=-"); }
         }
         AppArg::Content(ContentArg::Person { .. }) => {
-            let filmography = d.nav.is_surface(owner)
-                && d.nav.entry(owner).is_some_and(|e| matches!(e.arg, AppArg::Content(ContentArg::Filmography { .. })));
-            let _ = write!(out, " card={} filmography={}", card as u8, filmography as u8);
+            let _ = write!(out, " card={}", card as u8);
             let item = instance.screen.as_any()
                 .and_then(|s| s.downcast_ref::<crate::screens::person::PersonScreen>())
                 .and_then(|s| s.focused_item(focus, &cx));
@@ -2630,7 +2624,7 @@ pub(crate) fn nav_root_if_unsettled(d: &mut Dispatcher<AppHost>, arg: AppArg) {
 /// "outside the phase this asks nothing" needs no help from the function it is testing.
 pub(crate) fn follow_auth_landing(pages: &mut Dispatcher<AppHost>, bridge: &mut Bridge) {
     // The Jellyfin flavor's sign-in landing: a successful form attempt (first boot OR the Settings
-    // "quick connect" add) has installed the client and persisted the config. Reset the stores the
+    // "quick connect" add) installs the client and persists the config as it is taken. Reset the stores the
     // previous server filled and land on Home, the same reset the boot gate runs. With no Jellyfin
     // client in the build this arm is compiled out and `take_ready` is a jellyfin-only fn, so the
     // chain below is unchanged there.
@@ -2643,8 +2637,7 @@ pub(crate) fn follow_auth_landing(pages: &mut Dispatcher<AppHost>, bridge: &mut 
         nav_root_if_unsettled(pages, AppArg::Home);
         return;
     }
-    // Quick Connect's landing mirrors the password form's: the worker has installed the client
-    // and persisted the config, so reset the stores and land on Home.
+    // Quick Connect's landing mirrors the password form's, so reset the stores and land on Home.
     if crate::jellyfin::quick_connect::take_ready() {
         crate::jellyfin::quick_connect::set_add_mode(false);
         dismiss_surfaces(pages);
@@ -3165,6 +3158,15 @@ pub(crate) fn bar_surface_open(d: &Dispatcher<AppHost>) -> bool {
             | crate::ui::containers::modal::Phase::Open)
             && s.entry.arg.chrome() == crate::ui::machine::Chrome::TabBar
     })
+}
+
+/// **Is the shared bar on screen and live this frame, whoever wears it?** Its capsule, scroll and
+/// chip springs belong to the bar, not to the page under it: Settings opened from a film page
+/// wears the bar over a page that has none, and asking that page froze every pill.
+pub(crate) fn steps_shared_bar(d: &Dispatcher<AppHost>) -> bool {
+    use crate::ui::screen::ScreenArg;
+    bar_surface_open(d) || (!host_frozen(d)
+        && d.top_arg().is_some_and(|arg| arg.chrome() == crate::ui::machine::Chrome::TabBar))
 }
 
 /// The host page is REPLACED: the loop skips drawing it.

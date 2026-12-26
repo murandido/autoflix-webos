@@ -111,6 +111,8 @@
   "browse.detail.starring": "У ролях",
   "browse.detail.tonemap_needs": "танальная кампрэсія патрабуе",
   "browse.detail.studios": "Студыі",
+  "browse.detail.tags": "Тэгі",
+  "browse.detail.written_by": "Сцэнарый",
   "browse.detail.trailer": "Трэйлер",
   "browse.detail.unfavorite": "Выдаліць з абранага",
   "browse.detail.unknown": "Невядома",
@@ -425,6 +427,7 @@
   "browse.library.all": "Усе",
   "browse.library.all_genres": "Усе жанры",
   "browse.library.check_shares": "Праверыць новыя агульныя бібліятэкі",
+  "browse.listing.empty": "Тут пакуль нічога няма",
   "browse.library.empty": "На гэтым серверы няма бібліятэк",
   "browse.library.filter": "Фільтр",
   "browse.library.filter_by": "Фільтраваць паводле",
@@ -503,16 +506,9 @@
   "browse.person.age": "Узрост {age}",
   "browse.person.born": "Нараджэнне: {date}",
   "browse.person.born_place": "Нараджэнне: {date}, {place}",
-  "browse.person.credits": {
-    "one": "{count} праца · Спачатку новыя.",
-    "few": "{count} працы · Спачатку новыя.",
-    "many": "{count} прац · Спачатку новыя.",
-    "other": "{count} працы · Спачатку новыя."
-  },
   "browse.person.died": "Смерць: {date}",
   "browse.person.empty": "У вашых бібліятэках няма прац гэтай асобы",
   "browse.person.eyebrow": "АСОБА",
-  "browse.person.filmography": "Фільмаграфія",
   "browse.person.films": {
     "one": "{count} фільм",
     "few": "{count} фільмы",
@@ -521,7 +517,6 @@
   },
   "browse.person.library_both": "{films} і {shows} у гэтай бібліятэцы",
   "browse.person.library_one": "{titles} у гэтай бібліятэцы",
-  "browse.person.other": "Іншае",
   "browse.person.shows": {
     "one": "{count} серыял",
     "few": "{count} серыялы",

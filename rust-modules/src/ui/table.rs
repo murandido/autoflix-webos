@@ -266,7 +266,7 @@ const ROW_H_TALL: f32 = 92.0; // a row that carries a detail sub-line (title HEA
 /// [`TableView::tall_rows`].
 ///
 /// It arrived as the height of a row carrying a leading 54x81 POSTER, a slot this widget briefly
-/// grew for `ui::filmography` and no longer has: the canvas retired the chip the next day ("a
+/// grew for a catalog list and no longer has: the canvas retired the chip the next day ("a
 /// poster at that size is a grey rectangle 222 times over") in favour of one large preview beside
 /// the list. The chip went with it rather than being kept as a variant nobody draws — it is not an
 /// answer waiting for its next caller, it is one that was measured and rejected. The taller ROW
@@ -506,7 +506,7 @@ impl TableView {
     /// **Two-line rows at the CATALOG measure (98) rather than the settings one (92).**
     ///
     /// Opt-in per table, because both are right: a settings row is a line of chrome in a panel, and
-    /// a row in a list that IS the screen — `ui::filmography`'s credits — carries a `BODY` title
+    /// a row in a list that IS the screen carries a `BODY` title
     /// over a `CAPTION` sub-line and wants the air. The canvas states 98 for that list and 92 is
     /// what every other table here has always drawn.
     pub fn tall_rows(&mut self, v: bool) {
@@ -730,7 +730,10 @@ impl TableView {
 
     /// replace the contents and re-anchor selection. `slide=false` snaps the pill to the new
     /// selection (use when the whole list changed, e.g. Audio↔Subtitles); `true` lets it glide.
+    /// The scroll goes back to the top only when the selection moved: the same row again is a list
+    /// that was re-read in place, and [`Self::update`] keeps that row in view from where it is.
     pub fn set_sections(&mut self, sections: Vec<Section>, sel: i32, slide: bool) {
+        let was = self.sel;
         self.sections = sections;
         let n = self.n_rows();
         self.sel = if n == 0 { 0 } else { self.settle_sel(sel) };
@@ -739,7 +742,9 @@ impl TableView {
             self.hl_top.jump(top + PILL_INSET);
             self.hl_bot
                 .jump(top + self.row_height(self.sel) - PILL_INSET);
-            self.scroll.jump(0.0);
+            if self.sel != was {
+                self.scroll.jump(0.0);
+            }
         }
     }
 
@@ -1108,7 +1113,7 @@ impl TableView {
     /// The scroll spring's live position, in content coordinates.
     ///
     /// It was `#[cfg(test)]` — the tests are still its main reader, for the reason below — until a
-    /// caller needed to draw a SCROLL RAIL beside the list (`ui::filmography`). A rail is the one
+    /// caller needed to draw a SCROLL RAIL beside the list. A rail is the one
     /// thing outside this widget that has to know where the scroll actually is; everything else it
     /// exposes is about rows.
     ///
@@ -1125,11 +1130,10 @@ impl TableView {
         // **The second comp's focus plate is white at 16%** (`.sm-server.is-focused`, and the same
         // weight on its cards), not the violet `#7373cb` the app lit its menus with. One token for
         // every table in the app: a menu, a picker and a list all light the same way.
-        self.draw_with_selection_fill(p, frame, measure, theme::ROW_FOCUS_FILL);
+        self.draw_with_selection(p, frame, measure, theme::ROW_FOCUS_FILL);
     }
 
-    /// Draw with an owner-supplied selected-row fill, keeping all other table states shared.
-    pub(crate) fn draw_with_selection_fill(
+    fn draw_with_selection(
         &self,
         p: Painter,
         frame: Rect,
@@ -1722,6 +1726,16 @@ mod tests {
         assert_eq!(row_value_ink(&dim_plain, true, false), theme::ROW_VALUE_INK_ON_DIM);
     }
 
+    /// The focus plate is dark, so what a focused row prints beside or under its label is light
+    /// (#651). It was black at .6 from the days of the near-white pill, and could not be read.
+    #[test]
+    fn a_focused_rows_second_ink_reads_on_the_focus_plate() {
+        let ink = theme::ROW_VALUE_INK_ON;
+        let seen = theme::mix(theme::FOCUS_PLATE, theme::with_a(ink, 1.0), ink[3]);
+        let ratio = crate::ui::widgets::contrast(seen, theme::FOCUS_PLATE);
+        assert!(ratio >= 4.5, "contrast {ratio:.2}");
+    }
+
     #[test]
     fn table_motion_canonical_state_covers_hidden_spring_velocity_and_layout_flags() {
         fn hash(table: &super::TableView) -> u64 {
@@ -1958,6 +1972,25 @@ mod tests {
              (frame_h={frame_h}, content_h={content_h}, scroll={})",
             t.scroll_pos()
         );
+    }
+
+    /// Changing a value rebuilds the list around the same row. It must not travel back to the top.
+    #[test]
+    fn a_list_rebuilt_around_the_same_row_keeps_its_scroll() {
+        let _serial = crate::testlock::serial();
+        let section = || (0..20).fold(Section::new("S"), |s, i| s.row(Row::new(format!("row {i}"))));
+        let mut t = TableView::new();
+        t.set_sections(vec![section()], 0, false);
+        t.move_sel(15);
+        for _ in 0..300 {
+            t.update(1.0 / 60.0, 300.0);
+        }
+        let at = t.scroll_pos();
+        assert!(at > 0.0);
+        t.set_sections(vec![section()], t.sel, false);
+        assert_eq!(t.scroll_pos(), at);
+        t.set_sections(vec![section()], 0, false);
+        assert_eq!(t.scroll_pos(), 0.0, "another row is another place");
     }
 
     /// Owner reports: the Settings table (issue 10) and the player's Quality popover (its last

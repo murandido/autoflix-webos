@@ -886,13 +886,6 @@ fn library_requests(app: &mut App, now: u32) {
                 app.pages.request(source, NavOp::Present(AppArg::LibraryMenu(LibraryMenuArg { host: instance, target, kind, anchor })));
             }
             LibraryReq::Account => chip_activate(&mut app.pages),
-            // A detail chip's genre: the mounter carries it and the Library applies it on mount,
-            // so the pill press lands on the filtered grid rather than on an unfiltered one it
-            // then has to chase.
-            LibraryReq::OpenGenre(ref genre) => {
-                app.bridge.open_library_genre(genre);
-                bridge::nav_select_tab(&mut app.pages, AppArg::Library);
-            }
             LibraryReq::BackToHome { kind } => {
                 bridge::nav_tab(&mut app.pages, &mut app.bridge, HomeTab::Home,
                     Some(crate::app::chrome::Pill::Section(kind)), Some(ret));
@@ -1305,6 +1298,33 @@ mod library_publication_tests {
         crate::metadata::set_current_for_test(rig.metadata_mut().state_mut(), None);
     }
 
+    /// Back from the player, *Resume* reads the position off the page, so the page is read again.
+    #[test]
+    fn a_detail_is_read_again_after_a_playback_and_keeps_its_place() {
+        let _guard = crate::testlock::serial();
+        let sid = crate::registry::ServerId::UNSET;
+        let a = AppArg::Content(ContentArg::Detail { sid, rk: "detail-a".into() });
+        let mut pages = crate::ui::dispatch::Dispatcher::<bridge::AppHost>::new();
+        let mut rig = bridge::Bridge::for_test(|| 0);
+        let mut frame_no = 0;
+        bridge::show_page(&mut pages, a.clone());
+        frame(&mut pages, &mut rig, &mut frame_no);
+        let entry = pages.nav.top_page().expect("Detail A mounted").id;
+        drain_detail_workers(&mut rig);
+        let generation = crate::metadata::detail_generation_for_test(rig.metadata_mut().adapter_ref());
+
+        refresh_played_detail(&mut pages, &mut rig);
+        frame(&mut pages, &mut rig, &mut frame_no);
+
+        assert_eq!(crate::metadata::detail_generation_for_test(rig.metadata_mut().adapter_ref()), generation + 1,
+            "exactly one new read");
+        assert!(pages.nav.top_page().is_some_and(|top| top.id == entry && top.arg == a), "same page");
+
+        drain_detail_workers(&mut rig);
+        rig.metadata_mut().run(crate::stores::metadata::MetadataCmd::Clear);
+        crate::metadata::set_current_for_test(rig.metadata_mut().state_mut(), None);
+    }
+
     #[test]
     fn a_covered_detail_refresh_waits_until_its_page_owns_metadata_again() {
         let _guard = crate::testlock::serial();
@@ -1571,8 +1591,7 @@ mod library_publication_tests {
                 sid, "detail-a", pre_refresh, Some(settled)));
             assert_eq!(rig.metadata_mut().view().detail_request_status(sid, "detail-a"), Some(false),
                 "the reviewer race begins from a normally settled page");
-            let initial = crate::app::bootstrap::Initial::synthetic_home(1, 32498, None).unwrap();
-            crate::app::bootstrap::stores::init(&initial, true);
+            crate::app::bootstrap::stores::init(true);
             crate::app::bootstrap::stores::begin([
                 serde_json::json!({
                     "content_resource": true,
@@ -2074,6 +2093,19 @@ pub(crate) fn refresh_content(
                 crate::screens::registry::DetailRefreshPhase::Deferred
             },
         }))));
+}
+
+/// Read the visible detail page again after a playback, keeping its place: *Resume* starts from the
+/// position the page holds, and the one it holds was read before the film was watched. A page that
+/// is not a Detail has nothing to refresh.
+pub(crate) fn refresh_played_detail(
+    pages: &mut crate::ui::dispatch::Dispatcher<bridge::AppHost>,
+    bridge: &mut bridge::Bridge,
+) {
+    let Some(AppArg::Content(ContentArg::Detail { sid, rk })) = pages.top_arg().cloned() else {
+        return;
+    };
+    refresh_content(pages, bridge, crate::stores::viewstate::DetailRefresh { sid, rk, keep: None });
 }
 
 fn detail_refresh_matches(arg: &AppArg, target: &crate::stores::viewstate::DetailRefresh) -> bool {

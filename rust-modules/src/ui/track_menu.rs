@@ -417,7 +417,7 @@ impl TrackMenuState {
                 let sidecar = tracks(meta)
                     .filter(|_| new_sub >= 0)
                     .and_then(|t| t.subs.get(new_sub as usize))
-                    .filter(|s| s.sidecar_renderable());
+                    .filter(|s| s.text_fetchable());
                 TrackOk::Commit {
                     commit: TrackCommit::Subtitle {
                         render_ordinal: ridx,
@@ -446,10 +446,10 @@ impl TrackMenuState {
         let names = crate::player::SHARED.track_names.lock().unwrap();
         let mut targets = Vec::new();
         for (i, s) in d.audio.iter().enumerate() {
-            let lang = if s.lang.is_empty() {
-                crate::i18n::msg::widgets_tracks_unknown()
+            let lang = &if s.lang.is_empty() {
+                crate::i18n::msg::widgets_tracks_unknown().to_string()
             } else {
-                s.lang.as_str()
+                metadata::language_name(&s.lang)
             };
             let label = if s.default {
                 crate::i18n::msg::widgets_tracks_original(lang)
@@ -497,7 +497,7 @@ impl TrackMenuState {
     fn layout(&self, ps: &crate::route::PlaybackSession, meta: metadata::MetadataView<'_>) -> (Vec<Section>, Vec<RowTarget>) {
         let item = tracks(meta);
         let subs: &[metadata::Stream] = item.map(|t| t.subs.as_slice()).unwrap_or(&[]);
-        let offered = visible_subs(ps, meta);
+        let offered = visible_subs(meta);
         let names = crate::player::SHARED.track_names.lock().unwrap();
         let model = sub_layout::sub_sections(
             subs,
@@ -762,17 +762,15 @@ fn tracks<'a>(meta: metadata::MetadataView<'a>) -> Option<&'a metadata::PlayingI
 fn n_audio(meta: metadata::MetadataView<'_>) -> c_int {
     tracks(meta).map(|t| t.audio.len()).unwrap_or(0) as c_int
 }
-/// Subtitle rows offered on this route: text sidecars can be drawn on direct play;
-/// all sidecars are offered during transcoding, when the server burns them.
-fn visible_subs(ps: &crate::route::PlaybackSession, meta: metadata::MetadataView<'_>) -> Vec<usize> {
+/// Subtitle rows offered: every embedded track, and the external ones that are text. An external
+/// image file has nothing that could show it, on either route: the server never burns one.
+fn visible_subs(meta: metadata::MetadataView<'_>) -> Vec<usize> {
     tracks(meta)
         .map(|t| {
             t.subs
                 .iter()
                 .enumerate()
-                .filter(|(_, s)| {
-                    !s.external || s.sidecar_renderable() || crate::route::is_transcoding(ps)
-                })
+                .filter(|(_, s)| !s.external || s.sidecar_renderable())
                 .map(|(i, _)| i)
                 .collect()
         })
@@ -1052,6 +1050,26 @@ mod tests {
         assert_eq!(sections[0].rows.len(), 2, "Off + the one track");
         assert_eq!(sections[0].rows[1].label, "Spanish");
         assert_eq!(targets[1], RowTarget::Sub(0));
+    }
+
+    /// Jellyfin sends the ISO code as the language. The menu prints the language's own name, as
+    /// Track information and the pre-play window do, and a title that only repeats it adds nothing.
+    #[test]
+    fn a_language_code_reads_as_the_languages_own_name() {
+        let subs = vec![
+            stream(1, 0, "spa", "spa", ""),
+            stream(2, 1, "eng", "eng", "English"),
+            stream(3, 2, "eng", "eng", "SDH"),
+        ];
+        let names = TrackNames::new();
+        let (sections, _) =
+            sub_layout(&subs, &[0, 1, 2], &names, &["spa", "eng"], -1, true, 0, SubtitleTone::White);
+        assert_eq!(sections[0].rows[1].label, "Español");
+        assert!(sections[1].header.to_lowercase().starts_with("english"), "{}", sections[1].header);
+
+        let store = store_with_audio(vec![stream(4, 3, "spa", "spa", "")]);
+        let (audio, _) = TrackMenuState::new(&crate::route::PlaybackSession::default(), store.view(), 0, Vec::new()).build_audio(store.view());
+        assert_eq!(audio[0].rows[0].label, "Español");
     }
 
     // ---- sub_layout: a nameless track reads as its kind, with no badge ------------------------

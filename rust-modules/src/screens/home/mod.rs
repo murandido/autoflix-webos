@@ -1327,7 +1327,7 @@ impl HomeScreen {
         let heading = crate::i18n::msg::browse_home_my_media_c();
         Label::new(heading.as_ptr(), theme::size::TITLE, theme::TEXT_PRIMARY)
             .bold()
-            .draw(p, Rect::new(MARGIN_X, crate::ui::landing_hero::libraries_top(), 0.0, 0.0));
+            .draw(p, Rect::new(crate::ui::consts::MARGIN_ART_X, crate::ui::landing_hero::libraries_top(), 0.0, 0.0));
         for (index, card) in self.libraries.iter().enumerate() {
             let base = crate::ui::landing_hero::library_card(index);
             // The mockup's `.fc` focus: accent outline at 4px offset AND `transform: scale(1.03)`.

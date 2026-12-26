@@ -91,6 +91,13 @@ pub(crate) fn fetch_full(c: &JfClient, sid: ServerId, rk: &str) -> Option<Detail
                 .collect()
         })
         .unwrap_or_default();
+    if d.is_show || d.kind == "movie" {
+        d.collection = collection_shelf(c, sid, rk);
+        if let Some(shelf) = &d.collection {
+            // One title, one card: a member is never also a Related tile.
+            d.related.retain(|r| shelf.members.iter().all(|m| m.rk != r.rk));
+        }
+    }
     crate::log(&format!(
         "detail: rk={rk} loaded (jellyfin) — {} seasons, {} eps, {} cast, {} related, {} markers | on_deck={} | ms={}",
         d.seasons.len(),
@@ -102,6 +109,34 @@ pub(crate) fn fetch_full(c: &JfClient, sid: ServerId, rk: &str) -> Option<Detail
         t0.elapsed().as_millis()
     ));
     Some(d)
+}
+
+/// How many of a title's collections are read looking for one with another title in it.
+const COLLECTIONS_READ_MAX: usize = 3;
+
+/// The collection shelf: the first of the title's collections, by name, that holds another title.
+/// A server older than Jellyfin 12 has no such route and a failed read is no shelf, never a failed
+/// page.
+fn collection_shelf(c: &JfClient, sid: ServerId, rk: &str) -> Option<crate::metadata::CollectionShelf> {
+    let mut sets = c.item_collections(rk)?.items;
+    sets.retain(|s| s.kind == "BoxSet" && !s.id.is_empty());
+    sets.sort_by_cached_key(|s| s.name.to_lowercase());
+    sets.iter().take(COLLECTIONS_READ_MAX).find_map(|set| {
+        let max = crate::metadata::COLLECTION_MAX;
+        let members: Vec<_> = c
+            .collection_children(&set.id, 0, max as i64 + 1)?
+            .items
+            .iter()
+            .filter(|i| i.id != rk)
+            .filter_map(|i| super::convert::movie_from_dto(i, sid, 0))
+            .take(max)
+            .collect();
+        (!members.is_empty()).then(|| crate::metadata::CollectionShelf {
+            rk: set.id.clone(),
+            title: set.name.clone(),
+            members,
+        })
+    })
 }
 
 /// One season's episode list — called from the show fetch above AND from `metadata`'s
@@ -260,10 +295,6 @@ fn extras_from_dto(items: Vec<BaseItemDto>) -> Vec<Extra> {
         })
         .collect()
 }
-/// The date part of Jellyfin's ISO timestamp — the only part the UI draws ("1976-11-12").
-fn date_part(iso: &str) -> String {
-    iso.split('T').next().unwrap_or(iso).to_string()
-}
 
 /// The detail record itself. Field by field the same meaning as `metadata::fetch_detail`'s
 /// mapping; where Jellyfin simply does not have the datum the field gets its honest zero and a
@@ -320,7 +351,7 @@ fn detail_from_dto(it: &BaseItemDto, sid: ServerId) -> Detail {
         aired: it
             .premiere_date
             .as_deref()
-            .map(date_part)
+            .map(crate::ui::fmt::day_of)
             .unwrap_or_default(),
         dur_ms: it.run_time_ticks.unwrap_or(0) / 10_000,
         resume_ms,
@@ -355,7 +386,10 @@ fn detail_from_dto(it: &BaseItemDto, sid: ServerId) -> Detail {
         has_blur: blur.is_some(),
         genres: it.genres.clone(),
         countries: it.production_locations.clone(),
-        studios: it.studios.iter().map(|s| s.name.clone()).filter(|n| !n.is_empty()).collect(),
+        genre_ids: genre_ids(it),
+        studios: it.studios.iter().filter(|s| !s.name.is_empty()).map(|s| s.name.clone()).collect(),
+        studio_ids: it.studios.iter().filter(|s| !s.name.is_empty()).map(|s| s.id.clone()).collect(),
+        tags: it.tags.iter().filter(|t| !t.is_empty()).cloned().collect(),
         cast: cast_from_people(&it.people),
         directors: crew_names(&it.people, "Director"),
         crew: crew_credits(&it.people),
@@ -369,6 +403,7 @@ fn detail_from_dto(it: &BaseItemDto, sid: ServerId) -> Detail {
         on_deck: None,
         cur_season: 0,
         related: Vec::new(),
+        collection: None,
         chapters: chapters_from_dto(&it.chapters),
         markers: Vec::new(), // the caller arms them per kind (see fetch_full)
         // Jellyfin does not name score sources, so the row can only ever hold the one community
@@ -405,11 +440,13 @@ fn detail_from_dto(it: &BaseItemDto, sid: ServerId) -> Detail {
 pub(crate) fn versions_from_dto(it: &BaseItemDto) -> Vec<crate::metadata::SourceVersion> {
     it.media_sources
         .as_ref()
-        .map(|sources| sources.iter().filter_map(source_version_from_dto).collect())
+        .map(|sources| sources.iter().filter_map(|src| source_version_from_dto(&it.id, src)).collect())
         .unwrap_or_default()
 }
 
-fn source_version_from_dto(src: &super::dto::MediaSourceDto) -> Option<crate::metadata::SourceVersion> {
+fn source_version_from_dto(
+    item: &str, src: &super::dto::MediaSourceDto,
+) -> Option<crate::metadata::SourceVersion> {
     if src.streams.is_empty() {
         return None;
     }
@@ -433,9 +470,9 @@ fn source_version_from_dto(src: &super::dto::MediaSourceDto) -> Option<crate::me
                 if v.acodec.is_empty() {
                     v.acodec = st.codec.clone().unwrap_or_default();
                 }
-                v.audio.push(convert_stream(st));
+                v.audio.push(convert_stream(item, src, st));
             }
-            "Subtitle" => v.subs.push(convert_stream(st)),
+            "Subtitle" => v.subs.push(convert_stream(item, src, st)),
             _ => {}
         }
     }
@@ -460,7 +497,7 @@ fn fill_streams(it: &BaseItemDto, d: &mut Detail) {
     d.size = src.size.unwrap_or(0);
     d.bitrate = src.bitrate.unwrap_or(0) / 1_000; // wire is bps, Detail is kbps
     for st in &src.streams {
-        let s = convert_stream(st);
+        let s = convert_stream(&it.id, src, st);
         match st.kind.as_str() {
             "Video" => {
                 if d.video.is_none() {
@@ -580,13 +617,20 @@ fn parse_aspect(s: &str) -> Option<f64> {
     }
 }
 
-/// One `MediaStream` → the app's `Stream`. `id` mirrors `index`: Jellyfin addresses streams by
-/// source-relative index alone, so there is no second numbering to preserve.
-fn convert_stream(st: &super::dto::MediaStreamDto) -> Stream {
+/// One `MediaStream` → the app's `Stream`. `id` is the server's `index`, except that stream 0 gets
+/// an id of its own ([`crate::metadata::stream_id_of`]): the player reads id 0 as "no track".
+fn convert_stream(
+    item: &str, src: &super::dto::MediaSourceDto, st: &super::dto::MediaStreamDto,
+) -> Stream {
+    let server_pick = match st.kind.as_str() {
+        "Audio" => src.default_audio,
+        "Subtitle" => src.default_subtitle,
+        _ => None,
+    };
     Stream {
-        id: st.index.unwrap_or(0) as i64,
+        id: st.index.map_or(0, crate::metadata::stream_id_of),
         index: st.index.unwrap_or(0) as i64,
-        key: String::new(),
+        key: subtitle_path(item, &src.id, st),
         can_normalize_loudness: false,
         language_tag: st.language.clone().unwrap_or_default(),
         // The Language column is the ISO code on both backends; the human line ("English") is
@@ -606,8 +650,25 @@ fn convert_stream(st: &super::dto::MediaStreamDto) -> Stream {
         forced: st.is_forced,
         default: st.is_default,
         external: st.is_external,
-        selected: false, // the play path arms the server's default, not the listing's
+        selected: st.index.is_some() && st.index == server_pick,
     }
+}
+
+/// Where the server hands over a TEXT subtitle as a file of its own, whether it lies beside the film
+/// or inside it (the server extracts that one). Empty for everything else. An ASS/SSA script is
+/// asked for as itself, because a conversion would lose its styling; the rest come as SubRip.
+fn subtitle_path(item: &str, source: &str, st: &super::dto::MediaStreamDto) -> String {
+    let (Some(index), Some(codec)) = (st.index, st.codec.as_deref()) else { return String::new() };
+    if st.kind != "Subtitle" || item.is_empty() || !crate::metadata::is_text_subtitle(codec) {
+        return String::new();
+    }
+    let source = crate::route::media_source_id_for(item, source);
+    let ext = match codec.to_ascii_lowercase().as_str() {
+        "ass" => "ass",
+        "ssa" => "ssa",
+        _ => "srt",
+    };
+    format!("/Videos/{item}/{source}/Subtitles/{index}/0/Stream.{ext}")
 }
 
 /// Actor rows, in server order. The headshot is the person's own Primary image — a
@@ -649,6 +710,15 @@ fn person_thumb(p: &PersonDto) -> String {
         Some(t) => format!("/Items/{}/Images/Primary?tag={t}", p.id),
         None => String::new(),
     }
+}
+
+/// The ids of `Genres`, index for index. Matched by name because the two arrays are separate
+/// fields on the wire and nothing promises they share an order. Empty when no genre has one.
+fn genre_ids(it: &BaseItemDto) -> Vec<String> {
+    let ids: Vec<String> = it.genres.iter()
+        .map(|name| it.genre_items.iter().find(|g| g.name == *name).map_or(String::new(), |g| g.id.clone()))
+        .collect();
+    if ids.iter().all(String::is_empty) { Vec::new() } else { ids }
 }
 
 /// The "Directed by …" line: one job's names, in order, deduped.
@@ -713,7 +783,7 @@ fn episode_from_dto(it: &BaseItemDto) -> Episode {
         aired: it
             .premiere_date
             .as_deref()
-            .map(date_part)
+            .map(crate::ui::fmt::day_of)
             .unwrap_or_default(),
         dur_ms: it.run_time_ticks.unwrap_or(0) / 10_000,
         thumb: match it.image_tags.get("Primary") {
@@ -854,6 +924,32 @@ mod tests {
             {"Type": "Audio", "Codec": "aac", "Index": 1, "Language": "spa"}
         ]}]
     }"#;
+
+    /// Jellyfin numbers the files beside a film first, so the first external subtitle is stream 0
+    /// (#646). It must be a track the player can hold, since id 0 is its "no track", while the file
+    /// is still asked for by the server's own number.
+    #[test]
+    fn an_external_subtitle_at_stream_zero_is_a_track_and_not_off() {
+        let it: BaseItemDto = serde_json::from_str(
+            r#"{"Id": "m1", "Name": "Film", "Type": "Movie", "MediaSources": [{
+                "Id": "m1", "Container": "mkv", "DefaultSubtitleStreamIndex": 0, "MediaStreams": [
+                    {"Type": "Subtitle", "Codec": "subrip", "Index": 0, "Language": "eng", "IsExternal": true},
+                    {"Type": "Video", "Codec": "h264", "Index": 1},
+                    {"Type": "Audio", "Codec": "ac3", "Index": 2, "Language": "spa"},
+                    {"Type": "Subtitle", "Codec": "subrip", "Index": 3, "Language": "spa"}
+                ]}]}"#,
+        )
+        .unwrap();
+        let versions = versions_from_dto(&it);
+        let external = &versions[0].subs[0];
+        assert!(external.selected, "the server names this one for the user");
+        assert!(external.id > 0, "id 0 would read as Off");
+        assert_eq!(external.key, "/Videos/m1/m1/Subtitles/0/0/Stream.srt");
+        assert_eq!(crate::metadata::stream_index_of(external.id), Some(0));
+        assert_eq!((versions[0].audio[0].id, versions[0].subs[1].id), (2, 3), "the rest keep their number");
+        assert_eq!(crate::metadata::stream_index_of(0), None, "no track names no stream");
+        assert_eq!(crate::metadata::stream_index_of(-1), None);
+    }
 
     /// The extras shelf reads Jellyfin's own kind names into the app's subtypes, and an extra with
     /// no media source still plays by its item id.
@@ -1058,6 +1154,20 @@ mod tests {
         assert!(d.audio[0].default);
         assert_eq!(d.subs.len(), 1);
         assert!(d.subs[0].external);
+        assert!(d.subs[0].sidecar_renderable(), "an external text track can be picked on direct play");
+        assert_eq!(d.subs[0].key, "/Videos/m1/ms1/Subtitles/2/0/Stream.srt");
+        assert!(d.audio[0].key.is_empty());
+    }
+
+    #[test]
+    fn a_subtitle_path_keeps_a_script_styled_and_skips_what_is_not_text() {
+        let path = |json: &str| subtitle_path("m1", "", &serde_json::from_str(json).unwrap());
+        assert_eq!(
+            path(r#"{"Type":"Subtitle","Codec":"ass","Index":4}"#),
+            "/Videos/m1/m1/Subtitles/4/0/Stream.ass"
+        );
+        assert!(path(r#"{"Type":"Subtitle","Codec":"pgssub","Index":4}"#).is_empty());
+        assert!(path(r#"{"Type":"Audio","Codec":"aac","Index":1}"#).is_empty());
     }
 
     #[test]
@@ -1282,5 +1392,34 @@ mod tests {
         assert_eq!(d.critic_rating, Some(85), "the wire's percentage, not rescaled");
         assert_eq!(d.ratings.len(), 1, "the audience score stays the one entry it was");
         assert_eq!(d.ratings[0].art, RatingArt::Community);
+    }
+
+    /// #645: the first collection by name that holds another title, without the page's own.
+    #[test]
+    fn the_collection_shelf_skips_one_the_title_is_alone_in() {
+        use crate::jellyfin::mock_server::MockServer;
+        let auth = r#"{"User":{"Id":"u-1","Name":"demo"},"AccessToken":"tok-1","ServerId":"srv-1","SessionInfo":null}"#;
+        let client = |port: u16| {
+            let c = JfClient::new(crate::origin::Origin::http("127.0.0.1", port as i32), "dev-1".into());
+            c.authenticate_by_name("demo", "").unwrap();
+            c
+        };
+        let server = MockServer::start(vec![
+            (200, auth),
+            (200, r#"{"Items":[{"Id":"b2","Type":"BoxSet","Name":"Saga"},{"Id":"b1","Type":"BoxSet","Name":"Alone"}],"TotalRecordCount":2}"#),
+            (200, r#"{"Items":[{"Id":"mv","Type":"Movie","Name":"Me"}],"TotalRecordCount":1}"#),
+            (200, r#"{"Items":[{"Id":"mv","Type":"Movie","Name":"Me"},{"Id":"m2","Type":"Movie","Name":"Two"}],"TotalRecordCount":2}"#),
+        ]);
+        let shelf = collection_shelf(&client(server.port), ServerId::UNSET, "mv").expect("a shelf");
+        assert_eq!((shelf.rk.as_str(), shelf.title.as_str()), ("b2", "Saga"));
+        assert_eq!(shelf.members.iter().map(|m| m.rk.as_str()).collect::<Vec<_>>(), ["m2"]);
+        let reqs = server.finish();
+        assert!(reqs[1].starts_with("GET /Items/mv/Collections?UserId=u-1"));
+        assert!(reqs[2].contains("ParentId=b1"), "by name");
+
+        // Before Jellyfin 12 the route does not exist.
+        let server = MockServer::start(vec![(200, auth), (404, "")]);
+        assert!(collection_shelf(&client(server.port), ServerId::UNSET, "mv").is_none());
+        server.finish();
     }
 }

@@ -52,6 +52,9 @@ pub const STRIP_BASE: u32 = 0xFFFF_0000;
 /// global row of destinations never uses.
 pub const LIBRARY_BACK_KEY: u32 = STRIP_BASE + 7;
 
+/// The Settings disc, in the shared bar and on the pages that draw their own.
+pub const SETTINGS_KEY: u32 = STRIP_BASE + 8;
+
 /// The first library-view key: `LIBRARY_VIEW_KEY_BASE + LibView::id()`.
 pub const LIBRARY_VIEW_KEY_BASE: u32 = STRIP_BASE + 16;
 
@@ -69,7 +72,7 @@ pub const BACK: GroupId = GroupId(0xFFFF_0002);
 /// band), UP reaches the strip on a page that wears one, and a side with nothing in it answers
 /// `Outcome::Nothing` exactly as `Stop` would. LEFT is the one exception: the control sits on the
 /// narrative's leading edge, so nothing can be beside it and the arrow is a wall.
-fn back_group(rect: Rect) -> GroupSpec {
+fn back_group(rect: Rect, len: usize) -> GroupSpec {
     GroupSpec {
         id: BACK,
         kind: GroupKind::Free,
@@ -81,8 +84,9 @@ fn back_group(rect: Rect) -> GroupSpec {
             EdgeRule::Stop,
             EdgeRule::Geometric,
         ],
+        // Back's own box even with the Settings disc in the group: that is where the arrows enter.
         extent: rect,
-        len: 1,
+        len,
         // `Bare`, not `Control`: a press on the crumb is the SAME delivery the pointer's `Direct`
         // stop makes (`ScreenEvent::Activate(CRUMB_ELEM)`) on the DOWN edge, with no dip and no
         // press arm to translate. A `Control` would hand the page a `PressCommit` it never asks
@@ -102,6 +106,8 @@ struct PageWithStrip<'a, H: Host> {
     /// The rectangle the page DRAWS its Back control at ([`Screen::back_control`]), `None` when it
     /// shows none.
     back: Option<Rect>,
+    /// The page's own Settings disc ([`Screen::settings_control`]), the Back group's second stop.
+    settings: Option<Rect>,
     entry: EntryId,
 }
 
@@ -146,6 +152,16 @@ where
         self.back_rect_in(&page)
     }
 
+    fn settings_key(&self) -> FocusKey<H::Elem> {
+        FocusKey { entry: self.entry, elem: H::Elem::of_index(SETTINGS_KEY) }
+    }
+
+    /// Is this the page's OWN Settings disc? A bar-wearing page answers no: there the same key is
+    /// a member of the strip.
+    fn is_settings(&self, key: &H::Elem) -> bool {
+        self.settings.is_some() && key.index() == Some(SETTINGS_KEY)
+    }
+
     fn is_back(&self, key: &H::Elem) -> bool {
         key.index() == Some(super::table_screen::CRUMB_ELEM)
     }
@@ -166,16 +182,16 @@ where
         // one it does not have, and a page that has mounted but not LANDED yet has no group at all
         // on purpose: its rows arrive async and the page seats its own first landing. A crumb group
         // that is always non-empty would silently take that seat and report a `By::Restore` move
-        // the page never asked for - the 12-filmography-detail-return anchor caught exactly that on
+        // the page never asked for - the 12-person-detail-return anchor caught exactly that on
         // Detail's mount. So the crumb joins the model only while the page has something of its own
         // to stand on, which is also the only state in which the arrows have a stop to leave.
         let back = self.back_rect_in(&out[page_from..]);
         if let Some(rect) = back {
-            out.push(back_group(rect));
+            out.push(back_group(rect, 1 + usize::from(self.settings.is_some())));
         }
     }
     fn group_of(&self, key: &H::Elem, cx: &Cx<'_, H>) -> Option<GroupId> {
-        if self.is_back(key) {
+        if self.is_back(key) || self.is_settings(key) {
             return self.back_rect(cx).map(|_| BACK);
         }
         match key.index() {
@@ -186,8 +202,14 @@ where
     }
     fn neighbour(&self, k: FocusKey<H::Elem>, dir: Dir, cx: &Cx<'_, H>) -> Step<H::Elem> {
         if self.is_back(&k.elem) {
-            // one element: every side is the group's own edge rule
-            return Step::Edge;
+            return if dir == Dir::Right && self.settings.is_some() {
+                Step::Move(self.settings_key())
+            } else {
+                Step::Edge
+            };
+        }
+        if self.is_settings(&k.elem) {
+            return if dir == Dir::Left { Step::Move(self.back_key()) } else { Step::Edge };
         }
         match (k.elem.index(), &self.strip) {
             (Some(i), Some((_, members))) if i >= STRIP_BASE => {
@@ -210,6 +232,11 @@ where
             let rect = self.back_rect(cx)?;
             return Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index: None });
         }
+        if self.is_settings(key) {
+            self.back_rect(cx)?;
+            let rect = self.settings?;
+            return Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index: None });
+        }
         match (key.index(), &self.strip) {
             (Some(i), Some((_, members))) if i >= STRIP_BASE => {
                 let index = members.iter().position(|m| m.elem == *key)?;
@@ -225,7 +252,7 @@ where
         }
     }
     fn reconcile(&self, want: FocusKey<H::Elem>, cx: &Cx<'_, H>) -> FocusKey<H::Elem> {
-        if self.is_back(&want.elem) {
+        if self.is_back(&want.elem) || self.is_settings(&want.elem) {
             // keep it while it is a stop; once the page's own content vanishes the crumb leaves
             // the model and the page's own repair takes the cursor back
             return if self.back_rect(cx).is_some() { want } else { self.page.reconcile(want, cx) };
@@ -260,8 +287,10 @@ where
                 //
                 // The same holds for an arrow that climbs INTO the bar from the page: it lands on
                 // the pill of the page the viewer is in, not on whatever happens to be above the
-                // control they left.
-                let climbing = from.rect.y > spec.extent.y + spec.extent.h;
+                // control they left. Back is not such a pill: a page whose only answer is Back
+                // (Settings) has no place on the bar, and an OK there would leave it.
+                let climbing = from.rect.y > spec.extent.y + spec.extent.h
+                    && self.strip_fallback.and_then(|key| key.index()) != Some(LIBRARY_BACK_KEY);
                 if from.index.is_none() || climbing {
                     if let Some(member) = self
                         .strip_fallback
@@ -880,7 +909,8 @@ where
             (page.back_chrome() == super::screen::BackChrome::Shared && nav.is_surface(entry))
                 .then(crate::ui::widgets::back_control_frame)
         });
-        Some(PageWithStrip { page, strip, strip_fallback: nav.tabs.strip_fallback, back, entry })
+        Some(PageWithStrip { page, strip, strip_fallback: nav.tabs.strip_fallback, back,
+            settings: page.settings_control(), entry })
     }
 
     /// **Is this frame's picture a hardware VIDEO PLANE?** (spec §9, §16 risk 10.)
@@ -2924,6 +2954,8 @@ mod edge_back_tests {
     /// Above and to the left of [`EXTENT`], like a route's crumb.
     const BACK_RECT: Rect = Rect::new(96.0, 142.0, 200.0, 30.0);
 
+    const SETTINGS_RECT: Rect = Rect::new(1700.0, 142.0, 64.0, 64.0);
+
     #[derive(Default)]
     struct EdgeBackState {
         read_memory: Option<u32>,
@@ -3068,6 +3100,9 @@ mod edge_back_tests {
         }
         fn back_control(&self, _cx: &Cx<'_, FixtureHost>) -> Option<Rect> {
             self.back
+        }
+        fn settings_control(&self) -> Option<Rect> {
+            self.back.map(|_| SETTINGS_RECT)
         }
         fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, FixtureHost>) {}
         fn draw(&mut self, _f: &mut DrawFrame<'_, '_, FixtureHost>) {}
@@ -3476,6 +3511,36 @@ mod edge_back_tests {
         assert_eq!(d.nav.tabs.stack.depth(), 2, "…and it is the page's, not the container's");
     }
 
+    /// **The page's own Settings disc keeps the focus the pointer parks on it.** It was drawn and
+    /// clickable but in no group, so the engine moved the focus back within the frame and the disc
+    /// never lit. RIGHT from Back reaches it, LEFT returns, DOWN walks into the content.
+    #[test]
+    fn the_pages_own_settings_disc_is_a_stop() {
+        let _guard = crate::testlock::serial();
+        let (mut d, mut rig) = booted();
+        d.request(MachineId::Nav, NavOp::Push(FixtureArg::Page(BACK_PAGE)));
+        d.frame(&mut rig, tick(16), vec![], vec![], &mut NoTap);
+        let top = d.nav.top_page().unwrap().id;
+        seat(&mut d, top);
+        for (i, (k, want)) in [
+            (Key::Up, super::super::table_screen::CRUMB_ELEM),
+            (Key::Right, SETTINGS_KEY),
+            (Key::Left, super::super::table_screen::CRUMB_ELEM),
+            (Key::Right, SETTINGS_KEY),
+            (Key::Down, 0),
+        ].into_iter().enumerate() {
+            let t = tick(32 + 16 * i as u32);
+            d.frame(&mut rig, t, vec![key(k, t)], vec![], &mut NoTap);
+            assert_eq!(elem_of(&d, top), Some(want), "step {i}");
+        }
+        let Split { views, measure, .. } = rig.split();
+        let cx = Cx { views, tick: tick(200), measure, press: PressRead::default(),
+            focus: FocusRead::default(), owner: InputOwner::Entry(top) };
+        let view = Dispatcher::<FixtureHost>::owner_view(&d.nav, top, &cx).unwrap();
+        let parked = FocusKey { entry: top, elem: SETTINGS_KEY };
+        assert_eq!(view.reconcile(parked, &cx), parked, "the pointer's focus survives the repair");
+    }
+
     /// A page that shows no Back control gains no stop: the chrome group is the page's ANSWER, not
     /// a rectangle the wrapper invents. This is the half that keeps the profile chip's spot on a
     /// root tab page from becoming a way out.
@@ -3507,7 +3572,7 @@ mod edge_back_tests {
     /// engine's last-resort fallback takes the first non-empty group when a page names one it does
     /// not have - so a crumb that joined the model here would take a seat the page's own landing
     /// was going to claim and report a `By::Restore` move nobody asked for. The
-    /// 12-filmography-detail-return anchor caught it on Detail's mount; this pins it.
+    /// 12-person-detail-return anchor caught it on Detail's mount; this pins it.
     #[test]
     fn a_page_with_nothing_of_its_own_contributes_no_crumb_group() {
         let _guard = crate::testlock::serial();

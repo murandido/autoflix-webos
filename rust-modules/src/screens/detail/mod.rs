@@ -6,6 +6,7 @@
 //! (springs, metrics and caches). User input cancels restoration, never the reconciliation owed.
 
 mod cast;
+mod collection;
 mod episodes;
 mod extras;
 mod guest_stars;
@@ -49,7 +50,7 @@ use crate::ui::widgets::{
 };
 use crate::ui::{hero_alpha, theme, Env, Painter, Rect, Spring, View};
 use std::borrow::Cow;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use super::registry::{AppFx, AppMsg, ContentArg, ContentLike, ContentReq, PageMemory, DetailIdentity, DetailKey, DetailMemory, ContentPanel, DetailRefreshPhase};
 
@@ -75,6 +76,15 @@ fn preview_art_visible(chrome: f32) -> bool {
     chrome > 0.01
 }
 
+/// How present the veil under the pinned header is. Absent until the first block below the hero has
+/// come to rest, then whole within a few pixels of its travel: nothing of the page is in that band
+/// before, and everything that enters it after is on its way out.
+fn header_veil_alpha(scroll: f32, first_top: f32) -> f32 {
+    let rest = (first_top - crate::ui::detail_layout::TOP_MARGIN).max(0.0);
+    ((scroll - rest) / HEADER_VEIL_TRAVEL).clamp(0.0, 1.0)
+}
+const HEADER_VEIL_TRAVEL: f32 = 24.0;
+
 fn compact_title_alpha(scroll: f32, first_top: f32, hero_visible: f32) -> f32 {
     let hide_at = (first_top - crate::ui::detail_layout::TOP_MARGIN).max(0.0);
     let travelled = ((scroll - hide_at) / COMPACT_TITLE_FADE).clamp(0.0, 1.0);
@@ -91,9 +101,10 @@ const K_SCROLL: f32 = crate::ui::consts::K_SCROLL;
 const K_STRIP_SCROLL: f32 = 240.0;
 
 
-/// **The genre chips' elems** — one per chip, in a range of their own so the hero's identities,
-/// the sections' and these cannot collide. They are real focus stops: pressing one lands on the
-/// Library filtered by that genre.
+/// **The linked facts' elems** - one per chip, in a range of their own so the hero's identities,
+/// the sections' and these cannot collide. The genres open the range and `table` carves the
+/// directors, writers and studios out of the rest of its sixteen slots; the tags take the free
+/// slots just below it.
 ///
 /// **Below `FIRST_ITEM_ELEM`, in the slot the sections leave free.** The range was `0x2000`, which
 /// is inside the projection space (`FIRST_ITEM_ELEM..`): the page's own locator reads anything up
@@ -102,12 +113,6 @@ const K_STRIP_SCROLL: f32 = 240.0;
 /// this table closes. `cast` ends at 1664, `extras` occupies 1728..1760, and the space up to 2048
 /// is unclaimed.
 pub(crate) const GENRE_ELEM_BASE: u32 = 1792;
-pub(crate) fn genre_elem(i: usize) -> u32 {
-    GENRE_ELEM_BASE + i as u32
-}
-
-// The studios have no element range any more: they are drawn in the details table and go nowhere
-// (the app has no studio destination), so a stop for them would be a control that does nothing.
 
 pub(crate) const SHAPE: &str = "DetailScreen{return_pending:bool,next_elem:u32,keys:[DetailKey{identity:DetailIdentity,elem:u32}],sid:u32,rk:str,pending_season:opt<u32>,season_settle:f32,refresh:u32,restore:opt<RestoreIntent{spot:Spot{section:u32,col:u32,ep_text:bool,saved_col:[u32;8],season:opt<u64>},episode:opt<str>,season_requested:bool}>}";
 
@@ -232,6 +237,7 @@ pub(crate) struct DetailScreen {
     episode_scroll: Spring,
     episode_scale: [Spring; EP_SCALE_MAX],
     related: CardRow,
+    collection: CardRow,
     extras: CardRow,
     cast: CardRow,
     guest_stars: CardRow,
@@ -269,6 +275,9 @@ pub(crate) struct DetailScreen {
     /// [`LayoutStamp`] no longer matches the live item (in-place season landings rewrite
     /// `CURRENT` at a stable address). Never hashed.
     layout: Cell<Option<LayoutCache>>,
+    /// The linked facts and the tags as [`Self::layout`] placed them: rebuilt with it, under the
+    /// same stamp.
+    links: RefCell<std::rc::Rc<table::Links>>,
     /// Set while ONE walk of this page ([`LayoutPin`]) holds the metadata borrow: the item cannot
     /// change under it, so [`ensure_layout`](Self::ensure_layout) serves the cache without
     /// re-deriving [`LayoutStamp`]. That derivation hashes every episode's text, and a walk asks
@@ -355,6 +364,7 @@ struct LayoutStamp {
     hero_ep: usize,
     content_hash: u64,
     n_cast: u32,
+    n_col: u32,
     n_rel: u32,
     n_extras: u32,
     n_sea: u32,
@@ -372,6 +382,13 @@ impl LayoutStamp {
             e.aired.hash(&mut hasher);
         }
         d.summary.hash(&mut hasher);
+        // The linked facts and the motto are laid out with the chain, so what they say is part of
+        // what the cached layout answers for.
+        d.tagline.hash(&mut hasher);
+        (&d.genres, &d.genre_ids, &d.studios, &d.studio_ids, &d.tags).hash(&mut hasher);
+        for c in &d.crew {
+            (&c.tag, &c.role, &c.tag_key, c.id).hash(&mut hasher);
+        }
         if let Some(e) = hero {
             e.title.hash(&mut hasher);
             e.summary.hash(&mut hasher);
@@ -399,6 +416,7 @@ impl LayoutStamp {
             content_hash,
             n_cast: d.credits_len() as u32,
             n_rel: d.related.len() as u32,
+            n_col: collection::len(d) as u32,
             n_extras: d.extras.len() as u32,
             n_sea: d.seasons.len() as u32,
             flags,
@@ -486,6 +504,7 @@ impl DetailScreen {
             episode_scroll: Spring::at(0.0),
             episode_scale: [Spring::at(1.0); EP_SCALE_MAX],
             related: CardRow::new(),
+            collection: CardRow::new(),
             extras: CardRow::new(),
             cast: CardRow::new(),
             guest_stars: CardRow::new(),
@@ -499,6 +518,7 @@ impl DetailScreen {
             spin_ms: 0.0,
             spin_phase: crate::ui::motion::Phase::default(),
             layout: Cell::new(None),
+            links: RefCell::default(),
             layout_pinned: Cell::new(false),
             spot_facts: SpotFacts::default(),
             synopsis_open: false,
@@ -582,6 +602,15 @@ impl DetailScreen {
                     identities.push((local, DetailIdentity::Related { sid: related.sid, rk: related.rk.clone() }));
                 }
             }
+            // A member is never a Related tile too, so the two shelves share one identity.
+            for (i, m) in collection::members(d).iter().enumerate() {
+                if let Some(local) = collection::elem(i) {
+                    identities.push((local, DetailIdentity::Related { sid: m.sid, rk: m.rk.clone() }));
+                }
+            }
+            if collection::len(d) > 0 {
+                identities.push((collection::HEADING_ELEM, DetailIdentity::Slot(collection::HEADING_ELEM)));
+            }
             for i in 0..d.credits_len() {
                 if let (Some(local), Some(cast)) = (cast::elem(i), d.credit(i)) {
                     let key = cast.person_key();
@@ -657,6 +686,8 @@ impl DetailScreen {
             .map(|l| {
                 let col = match l {
                     Located::Hero(control) => hero::index_of(facts.hero, control).unwrap_or(0) as i32,
+                    // The heading shares its section with the cards; -1 is the slot no card has.
+                    Located::CollectionHeading => -1,
                     _ => l.index() as i32,
                 };
                 (
@@ -706,7 +737,7 @@ impl DetailScreen {
         (!s.rk.is_empty()).then(|| (s.rk.clone(), season::watch_state(s)))
     }
 
-    /// The focused card of the Related shelf, for the press-and-hold item menu.
+    /// The focused card of a shelf of other titles (Related or the collection), for the press-and-hold item menu.
     pub(crate) fn focused_related<'a>(
         &self,
         focus: Option<FocusKey<u32>>,
@@ -716,6 +747,7 @@ impl DetailScreen {
         let d = self.detail(meta)?;
         match self.locate(key, meta)? {
             located @ Located::Related(_) => related::item(d, located.local_key()?),
+            located @ Located::Collection(_) => collection::item(d, located.local_key()?),
             _ => None,
         }
     }
@@ -765,6 +797,15 @@ impl DetailScreen {
                 &self.related,
                 i,
                 self.section_top(3, d, measure) - self.scroll.pos,
+                f.press.scale,
+                f.measure,
+            ),
+            Some(Located::Collection(i)) => related::draw_focused_in(
+                f.painter,
+                collection::members(d),
+                &self.collection,
+                i,
+                self.section_top(8, d, measure) - self.scroll.pos,
                 f.press.scale,
                 f.measure,
             ),
@@ -826,11 +867,12 @@ impl DetailScreen {
         // accordion is open. Only the truncation question is asked of the closed view, because
         // that is the view the mark belongs to.
         let view = self.synopsis_view(&synopsis, &lead, measure);
-        let mut synopsis_h = view.measure_h(crate::ui::detail_layout::HERO_TEXT_W);
+        let mut synopsis_h = view.measure_h(crate::ui::detail_layout::HERO_TEXT_W)
+            + d.map_or(0.0, |d| motto_block_h(d, measure));
         // **The `MORE` mark owns a row of its own.** It hangs one `SM` under the block, and the
-        // people band starts one `SM` under whatever this chain is told the synopsis ends at: the
-        // mark used to land INSIDE that gap and printed straight through the first line of cast
-        // names (measured on the panel, 2026-11-09). Reserving its cap band here is what gives it
+        // facts band starts one `MD` under whatever this chain is told the synopsis ends at: the
+        // mark used to land INSIDE that gap and printed straight through the first line under
+        // it (measured on the panel, 2026-11-09). Reserving its cap band here is what gives it
         // room without moving the mark itself.
         if !self.synopsis_open && view.truncates(crate::ui::detail_layout::HERO_TEXT_W) {
             synopsis_h += theme::space::SM + measure.cap_h(theme::size::CAPTION);
@@ -846,9 +888,9 @@ impl DetailScreen {
                     .iter()
                     .any(|r| r.art != crate::metadata::RatingArt::Community)
             }),
-            d.map_or(0.0, |detail| hero::people_h(detail, measure)),
+            d.map_or(0.0, |detail| table::facts_h(detail, measure)),
             d.map_or(0.0, |detail| {
-                table::height(detail, 0.0, measure)
+                table::tags_h(detail, measure)
             }),
             measure,
         )
@@ -890,7 +932,7 @@ impl DetailScreen {
         }
         let h = view.measure_h(crate::ui::detail_layout::HERO_TEXT_W);
         let chain = self.hero_chain(measure, meta);
-        let cy = chain.syn_y + h + theme::space::SM;
+        let cy = chain.syn_y + motto_block_h(d, measure) + h + theme::space::SM;
         let w = measure.width(crate::ui::text_view::more_mark(), theme::size::CAPTION, true);
         Some(Rect::new(
             crate::ui::detail_layout::HERO_TEXT_X,
@@ -926,6 +968,7 @@ impl DetailScreen {
             }
         }
         let c = self.build_layout(d, measure, stamp);
+        *self.links.borrow_mut() = std::rc::Rc::new(table::Links::of(d, c.chain.facts_y, c.chain.table_y, measure));
         self.layout.set(Some(c));
         c
     }
@@ -948,6 +991,7 @@ impl DetailScreen {
             5 => guest_stars::block_h(),
             6 => extras::block_h(0.0),
             7 => season_rail::block_h(0.0),
+            8 => related::block_h(0.0),
             _ => 0.0,
         }
     }
@@ -963,6 +1007,7 @@ impl DetailScreen {
         let row = match section {
             3 => &self.related,
             6 => &self.extras,
+            8 => &self.collection,
             _ => return 0.0,
         };
         card_row::BAND_OPEN * row.band_expand().clamp(0.0, 1.0)
@@ -1011,7 +1056,9 @@ impl DetailScreen {
         // column puts the buttons above the prose, so the last hero row can be the synopsis or the
         // cast line. `HeroChain::foot` is that answer, in one place.
         let hero_foot = chain.foot();
-        let content_top = hero_foot + theme::space::XL;
+        // And never above the fold: the page opens on the hero alone, with no slice of the first
+        // shelf cut off along the bottom edge.
+        let content_top = (hero_foot + theme::space::XL).max(crate::ui::consts::SCR_H);
         let (sections, n) = self.sections(Some(d));
         let live = &sections[..n];
         let mut top = [0.0f32; section::SLOTS];
@@ -1100,6 +1147,10 @@ impl DetailScreen {
                 out[n] = section::SectionId::Extras.raw();
                 n += 1;
             }
+            if collection::len(d) > 0 {
+                out[n] = section::SectionId::Collection.raw();
+                n += 1;
+            }
             if !d.related.is_empty() {
                 out[n] = section::SectionId::Related.raw();
                 n += 1;
@@ -1157,20 +1208,24 @@ impl DetailScreen {
         Self::section_block_h(section, d, measure) + self.band_open(section)
     }
 
-    /// The detail table's genre row, when the item has one: its field and how many chips it
-    /// really holds. The ONE place the row's geometry is asked for, so `groups`, `seat`,
-    /// `neighbour` and the walk onto it cannot disagree about whether there is a row.
-    fn genre_row(
+    /// The page's linked facts and tags, placed. The ONE place their geometry is asked for, so
+    /// `groups`, `seat`, `neighbour`, `place` and the stops cannot disagree about a chip.
+    fn links(
         &self,
         meta: crate::metadata::MetadataView<'_>,
         measure: &dyn crate::ui::machine::Measure,
-    ) -> Option<(Rect, usize)> {
-        let d = self.detail(meta)?;
-        table::genre_field(d, self.hero_chain(measure, meta).table_y, measure)
+    ) -> std::rc::Rc<table::Links> {
+        match self.detail(meta) {
+            Some(d) => {
+                self.ensure_layout(d, measure);
+                self.links.borrow().clone()
+            }
+            None => Default::default(),
+        }
     }
 
     /// The focus group of the page's FIRST section below the table, if it has one. `UP` from its
-    /// head is the step that reaches the genre row (`neighbour`), so this is the one piece of the
+    /// head is the step that reaches the linked facts (`neighbour`), so this is the one piece of the
     /// page's own order the walk needs.
     fn first_section_group(&self, meta: crate::metadata::MetadataView<'_>) -> Option<GroupId> {
         let (sections, n) = self.sections(self.detail(meta));
@@ -1179,6 +1234,7 @@ impl DetailScreen {
             x if x == section::SectionId::Season.raw() => Some(season::SEASON_GROUP),
             x if x == section::SectionId::Episode.raw() => Some(episodes::EPISODES_GROUP),
             x if x == section::SectionId::Related.raw() => Some(related::RELATED_GROUP),
+            x if x == section::SectionId::Collection.raw() => Some(collection::HEADING_GROUP),
             x if x == section::SectionId::Cast.raw() => Some(cast::CAST_GROUP),
             x if x == section::SectionId::GuestStars.raw() => Some(guest_stars::GUEST_STARS_GROUP),
             x if x == section::SectionId::Extras.raw() => Some(extras::EXTRAS_GROUP),
@@ -1216,8 +1272,8 @@ impl DetailScreen {
         if elem == hero::ELEM_SYNOPSIS_MORE {
             return Some(Located::Synopsis);
         }
-        if elem >= genre_elem(0) && elem < genre_elem(table::GENRES_MAX) {
-            return Some(Located::Genre((elem - genre_elem(0)) as usize));
+        if table::is_link(elem) {
+            return Some(Located::Link(elem));
         }
         if let Some(i) = season::locate(elem) {
             return Some(Located::Season(i));
@@ -1227,6 +1283,12 @@ impl DetailScreen {
         }
         if let Some(i) = related::locate(elem) {
             return Some(Located::Related(i));
+        }
+        if elem == collection::HEADING_ELEM {
+            return Some(Located::CollectionHeading);
+        }
+        if let Some(i) = collection::locate(elem) {
+            return Some(Located::Collection(i));
         }
         if let Some(i) = extras::locate(elem) {
             return Some(Located::Extras(i));
@@ -1300,6 +1362,8 @@ impl DetailScreen {
                 )
             }
             3 if !d.related.is_empty() => related::elem(clamp(intent.spot.col, d.related.len())),
+            8 if collection::len(d) > 0 && intent.spot.col < 0 => Some(collection::HEADING_ELEM),
+            8 if collection::len(d) > 0 => collection::elem(clamp(intent.spot.col, collection::len(d))),
             6 if !d.extras.is_empty() => extras::elem(clamp(intent.spot.col, extras::len(d))),
             4 if d.credits_len() > 0 => cast::elem(clamp(intent.spot.col, d.credits_len())),
             _ => Some(hero::ELEM_PLAY),
@@ -1363,23 +1427,19 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         });
 
         let Some(d) = self.detail(meta) else { return };
-        // **The genres row walks.** The chips are LINKS into the catalogue, and a link the cursor
-        // cannot land on is a link only a pointer can use — which is what these were. The row sits
-        // between the action row and the first section, so it is a group of its own with the
-        // chips' field as its extent; the studios row beside it stays information and takes none
-        // (`table::genre_field` is the one place that distinction lives).
-        if let Some((field, len)) = self.genre_row(meta, measure) {
+        // **The linked facts walk.** A link the cursor cannot land on is a link only a pointer can
+        // use, so each band is a group with its chips' field as the extent.
+        //
+        // **HORIZONTAL, so the geometric search never LANDS here going up or down**: both ways in
+        // are answered by `neighbour`, which knows which chip each of them means. Leaving is an
+        // edge rule like any other row's.
+        let links = self.links(meta, measure);
+        for id in [table::FACTS_GROUP, table::TAGS_GROUP] {
+            let Some((field, len)) = links.extent(id) else { continue };
             out.push(GroupSpec {
-                id: table::GENRES_GROUP,
-                kind: GroupKind::Row { wrap: false },
+                id,
+                kind: GroupKind::Free,
                 seat: Seat::Nearest,
-                // **HORIZONTAL, so the geometric search never LANDS here going up or down.** The
-                // row is entered from the shelf below it (see `neighbour`); leaving it is an edge
-                // rule like any other row's. Landing on it downwards would put a fact row in the
-                // middle of the walk into the page, which is the route this page has never had and
-                // the one its recording pins: the shifted flow's single OK lands on a control the
-                // controlled recorder refuses, so the recording cannot follow it. The natural order
-                // (DOWN through the table) is written down in `plans/litefin-redesign/todo.md`.
                 reachable: AxisMask::HORIZONTAL,
                 edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
                 extent: Rect::new(field.x, field.y - self.scroll_target, field.w, field.h),
@@ -1394,12 +1454,11 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 1 => out.push(GroupSpec {
                     id: season::SEASON_GROUP,
                     // **Issue #449: a vertical COLUMN of cards.** Up/Down walk the seasons; the
-                    // LEFT edge stops (there is nothing left of the content edge) and the RIGHT edge
-                    // is geometric so it reaches the episode list through the search.
+                    // sides stop: RIGHT reaches the episode list through the `Link` in `links`.
                     kind: GroupKind::Column,
                     seat: Seat::Nearest,
                     reachable: AxisMask::BOTH,
-                    edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Geometric],
+                    edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
                     // The extent IS the drawn column: `MARGIN_X`, `COL_W` wide, the column's full
                     // block height, so the pointer hit column and the drawn cards cannot disagree.
                     extent: Rect::new(
@@ -1419,8 +1478,8 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                     },
                     seat: Seat::Nearest,
                     reachable: AxisMask::BOTH,
-                    // **Issue #449:** LEFT reaches the season column beside it; RIGHT stays a stop.
-                    edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop],
+                    // **Issue #449:** LEFT reaches the season column beside it, through a `Link`.
+                    edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
                     // The extent IS the drawn list: from `LIST_X` to the safe right edge.
                     extent: Rect::new(
                         episodes::LIST_X,
@@ -1461,6 +1520,32 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                     len: d.related.len().min(512),
                     elem: ElemKind::Card,
                 }),
+                8 => {
+                    if let Some(c) = d.collection.as_ref() {
+                        let face = collection::heading_rect(c, top, 0.0, false, measure);
+                        out.push(crate::ui::linked_heading::group_spec(collection::HEADING_GROUP, face));
+                    }
+                    // A shelf whose heading has no key yet has no heading to come down from.
+                    let seat = self.key_of(Located::CollectionHeading).map_or(Seat::Remembered, |heading| {
+                        crate::ui::linked_heading::shelf_seat(
+                            &cx.focus, heading, collection::COLLECTION_GROUP, Seat::Remembered)
+                    });
+                    out.push(GroupSpec {
+                        id: collection::COLLECTION_GROUP,
+                        kind: GroupKind::Row { wrap: false },
+                        seat,
+                        reachable: AxisMask::BOTH,
+                        edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
+                        extent: Rect::new(
+                            crate::ui::consts::MARGIN_X,
+                            top + related::LABEL_H,
+                            crate::ui::consts::SCR_W - 2.0 * crate::ui::consts::MARGIN_X,
+                            self.block_h(8, d, measure) - related::LABEL_H,
+                        ),
+                        len: collection::len(d),
+                        elem: ElemKind::Card,
+                    });
+                }
                 4 => out.push(GroupSpec {
                     id: cast::CAST_GROUP,
                     kind: GroupKind::Row { wrap: false },
@@ -1544,36 +1629,36 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         let Some(located) = self.locate(key.elem, meta).filter(|l| self.valid(*l, meta, cx.measure)) else {
             return Step::Edge;
         };
-        // **UP from the first shelf lands on the genre row**, and on a page with no shelf at all
-        // DOWN from the action row does. The row sits above the sections and below the action row,
-        // and `groups` marks it horizontal-only so it is never LANDED on by the geometric search:
-        // the walk into the page keeps going straight to its shelves, and the links over them are
-        // one step back up — from ANY card of that first shelf, because the row is the thing
-        // directly above the shelf and not a corner of the page. Answered here rather than as a
-        // `Link` because this is the only place with a `Cx` to ask the item whether it has a row at
-        // all (`links` gets none), and because the step is conditional on WHICH shelf is first.
-        if self.genre_row(meta, cx.measure).is_some() {
-            let first_shelf = self.first_section_group(meta);
-            let from_the_shelf = dir == Dir::Up && Some(located.group()) == first_shelf;
-            let from_the_row_below = dir == Dir::Down
-                && matches!(located, Located::Hero(_))
-                && first_shelf.is_none();
-            if from_the_shelf || from_the_row_below {
-                return Step::Move(FocusKey {
-                    entry: key.entry,
-                    elem: genre_elem(0),
-                });
-            }
+        // **The ways onto the linked facts.** UP from any card of the first shelf lands on the line
+        // right above it. DOWN from the action row scrolls the page to that shelf and does not stop
+        // at the links, unless there is no shelf to go to. Answered here rather than as a `Link`
+        // because this is the only place with a `Cx` to ask the item.
+        let links = self.links(meta, cx.measure);
+        let first_shelf = self.first_section_group(meta);
+        // The season column and the episode list are vertical and side by side: UP inside either is
+        // its own, and the first row of BOTH stands right under the facts.
+        let under_the_facts = match located {
+            Located::Season(i) => i == 0,
+            Located::Episode(i, _) => i == 0,
+            _ => Some(located.group()) == first_shelf,
+        };
+        let onto = if dir == Dir::Up && under_the_facts {
+            links.last_line_head()
+        } else if dir == Dir::Down
+            && matches!(located, Located::Hero(_))
+            && first_shelf.is_none()
+        {
+            links.first()
+        } else {
+            None
+        };
+        if let Some(elem) = onto {
+            return Step::Move(FocusKey { entry: key.entry, elem });
         }
         let moved = match located {
-            // A genre chip walks its own row and nothing else: LEFT/RIGHT move between the names,
-            // and UP/DOWN are the group's geometric edges — back to the action row, on to the
-            // first section. The arrows reach the chips because the row is a group (`groups`);
-            // this is only where they go once they are on it.
-            Located::Genre(i) => {
-                let n = self.genre_row(meta, cx.measure).map_or(0, |(_, n)| n);
-                row_move(i, n, dir).map(genre_elem)
-            }
+            // Along its line, or to the nearest chip of the next one; off either end the group's
+            // geometric edges answer, back to the action row or on to the first shelf.
+            Located::Link(elem) => links.step(elem, dir),
             Located::Hero(ctl) => {
                 let set = self.hero_set(meta);
                 let Some(i) = hero::index_of(set, ctl) else {
@@ -1587,8 +1672,8 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 }
             }
             Located::Season(i) => {
-                // A COLUMN walks up/down (issue #449); left/right fall through to the group's edge
-                // rule, so RIGHT reaches the episode list through the geometric search.
+                // A COLUMN walks up/down (issue #449); left/right fall through to the
+                // `Link` that joins it to the episode list.
                 let n = self.detail(meta).map(|d| d.seasons.len()).unwrap_or(0);
                 match dir {
                     Dir::Up if i > 0 => season::elem(i - 1),
@@ -1609,6 +1694,12 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 row_move(i, self.detail(meta).map(|d| d.related.len()).unwrap_or(0), dir)
                     .and_then(related::elem)
             }
+            Located::Collection(i) => {
+                row_move(i, self.detail(meta).map(collection::len).unwrap_or(0), dir)
+                    .and_then(collection::elem)
+            }
+            // A lone stop: UP leaves by the group's own edge, DOWN by the shelf link.
+            Located::CollectionHeading => None,
             Located::Extras(i) => {
                 row_move(i, self.detail(meta).map(extras::len).unwrap_or(0), dir)
                     .and_then(extras::elem)
@@ -1676,13 +1767,10 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 let base = Rect::new(base.x, base.y - vertical, base.w, base.h);
                 (base, base, Some(0))
             }
-            Located::Genre(i) => {
-                let chain = self.hero_chain(measure, meta);
-                let d = d?;
-                let rows = table::rows(d, chain.table_y, measure);
-                let chip = rows.first()?.chips.get(i)?;
-                let base = Rect::new(chip.rect.x, chip.rect.y - vertical, chip.rect.w, chip.rect.h);
-                (base, base, Some(i as u32))
+            Located::Link(elem) => {
+                let r = self.links(meta, measure).chip(elem)?.rect;
+                let base = Rect::new(r.x, r.y - vertical, r.w, r.h);
+                (base, base, Some(0))
             }
             Located::Season(i) => {
                 let base = self.season_metrics.rect(
@@ -1720,6 +1808,28 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                     related::rect(&self.related, i, top, at == At::Drawn),
                     related::rect(&self.related, i, top, false),
                     Some(i as u32),
+                )
+            }
+            Located::Collection(i) => {
+                let top = self.section_top_at(8, d?, measure, at) - vertical;
+                (
+                    related::rect(&self.collection, i, top, at == At::Drawn),
+                    related::rect(&self.collection, i, top, false),
+                    Some(i as u32),
+                )
+            }
+            Located::CollectionHeading => {
+                let d = d?;
+                let c = d.collection.as_ref()?;
+                let top = self.section_top_at(8, d, measure, at) - vertical;
+                let lift = if at == At::Drawn { self.collection.lift() } else { 0.0 };
+                let focused = cx.focus.current.is_some_and(|k| {
+                    k.entry == self.entry && Some(k.elem) == self.key_of(Located::CollectionHeading)
+                });
+                (
+                    collection::heading_rect(c, top, lift, focused, measure),
+                    collection::heading_rect(c, top, 0.0, true, measure),
+                    Some(0),
                 )
             }
             Located::Extras(i) => {
@@ -1798,6 +1908,9 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
         if known && (self.return_pending || self.restore_intent.is_some())
             && (self.refresh != DetailRefreshPhase::None
                 || meta.detail_request_status(self.sid, &self.rk) == Some(true)
+                // The same gap for the plain refetch `Enter(Restored)` queues when another title
+                // took the store while this page was covered: nothing on record yet (#658).
+                || self.detail(meta).is_none() && meta.detail_request_status(self.sid, &self.rk).is_none()
                 || self.detail(meta).is_some() && (meta.season_loading() || self.return_waiting(meta))) {
             return want;
         }
@@ -1902,13 +2015,26 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
             related::elem(card_row::column_near_x(
                 from.rect.cx(),
                 crate::ui::consts::MARGIN_X,
-                RowStyle::HOME.w + RowStyle::HOME.gap,
-                RowStyle::HOME.w,
+                related::STYLE.w + related::STYLE.gap,
+                related::STYLE.w,
                 self.related.scroll_x(),
                 n,
                 from_i,
             ))
             .unwrap_or(related::RELATED_ELEM_RANGE_START)
+        } else if group == collection::HEADING_GROUP {
+            collection::HEADING_ELEM
+        } else if group == collection::COLLECTION_GROUP {
+            collection::elem(card_row::column_near_x(
+                from.rect.cx(),
+                crate::ui::consts::MARGIN_X,
+                RowStyle::EPISODE.w + RowStyle::EPISODE.gap,
+                RowStyle::EPISODE.w,
+                self.collection.scroll_x(),
+                d.map(collection::len).unwrap_or(0),
+                from_i,
+            ))
+            .unwrap_or(collection::HEADING_ELEM)
         } else if group == cast::CAST_GROUP {
             let n = d.map(|d| d.credits_len()).unwrap_or(0).min(512);
             cast::elem(card_row::column_near_x(
@@ -1942,14 +2068,12 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Focusable<H> for D
                 .unwrap_or(0)
                 .min(n.saturating_sub(1));
             season_rail::elem(cur).unwrap_or(season_rail::SEASON_RAIL_ELEM_RANGE_START)
-        } else if group == table::GENRES_GROUP {
-            // The row's head, and not the column projection: the field is a short line of links at
-            // the left of the page while the action row above it is CENTRED, so projecting the
-            // pill's own column across the chips would land on whichever one happens to sit under
-            // the pill — the last, for the usual three. Entering a link row should land on its
-            // first link. (Without an arm at all, the group fell through to Play and DOWN from the
-            // action row was a no-op, exactly as UP was before the synopsis mark got its own.)
-            genre_elem(0)
+        } else if group == table::FACTS_GROUP || group == table::TAGS_GROUP {
+            // The band's head, and not the column projection: entering a line of links should land
+            // on its first one. (Without an arm at all, the group fell through to Play.)
+            let links = self.links(meta, cx.measure);
+            let head = links.stops().find(|e| table::group_of(*e) == group);
+            head.unwrap_or(hero::ELEM_PLAY)
         } else if group == SYNOPSIS_GROUP {
             // One element, so there is nothing to pick: the landing IS the mark. Without this
             // arm the group fell through to Play and UP from the action row was a no-op.
@@ -1977,12 +2101,14 @@ impl DetailScreen {
                 hero::focusable(c, self.full_trailer()) && hero::index_of(self.hero_set(meta), c).is_some()
             }
             Located::Synopsis => self.synopsis_more_rect(measure, meta).is_some(),
-            Located::Genre(i) => d.is_some_and(|d| i < d.genres.len().min(table::GENRES_MAX)),
+            Located::Link(elem) => self.links(meta, measure).chip(elem).is_some(),
             Located::Season(i) => d.is_some_and(|d| i < d.seasons.len().min(64)),
             Located::Episode(i, _) => {
                 d.is_some_and(|d| i < d.episodes.len().min(episodes::MAX_ITEMS))
             }
             Located::Related(i) => d.is_some_and(|d| i < d.related.len().min(512)),
+            Located::Collection(i) => d.is_some_and(|d| i < collection::len(d)),
+            Located::CollectionHeading => d.is_some_and(|d| collection::len(d) > 0),
             Located::Extras(i) => d.is_some_and(|d| i < extras::len(d)),
             Located::Cast(i) => d.is_some_and(|d| i < d.credits_len().min(512)),
             Located::GuestStars(i) => d.is_some_and(|d| i < d.guest_stars.len().min(240)),
@@ -2145,6 +2271,7 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Machine<H> for Det
                             Located::Season(_)
                                 | Located::Episode(_, episodes::Row::Still)
                                 | Located::Related(_)
+                                | Located::Collection(_)
                         )
                     });
                 if supported {
@@ -2438,6 +2565,12 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
         // DOWN from any header disc comes back to the hero.
         out.push(Link { from: hero::HERO_GROUP, dir: Dir::Up, to: HEADER_GROUP });
         out.push(Link { from: HEADER_GROUP, dir: Dir::Down, to: hero::HERO_GROUP });
+        // The column and the list are each other's sideways neighbour, by name. The header row spans
+        // almost the whole width, so a geometric search sideways found it zero away.
+        out.push(Link { from: season::SEASON_GROUP, dir: Dir::Right, to: episodes::EPISODES_GROUP });
+        out.push(Link { from: episodes::EPISODES_GROUP, dir: Dir::Left, to: season::SEASON_GROUP });
+        // Inert on a page with no collection: a link to an undeclared group resolves nothing.
+        out.extend(crate::ui::linked_heading::links(collection::HEADING_GROUP, collection::COLLECTION_GROUP));
     }
 
     /// **The page's own back disc**, at the header's top-left corner — the reference's 64px circle.
@@ -2471,32 +2604,11 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
         let nav_page_alpha = f.nav_page_alpha;
         let d = self.detail(meta);
         self.draw_backdrop(p, d, f.measure, preview, meta);
-        // **The page's own way back**: the reference's disc at the header's corner, pinned (it does
-        // not scroll) and carried by the page's own chrome fade. Its press is the dispatcher's Back
-        // group, so this is the DRAWING half of `back_control`.
-        if !self.full_trailer() {
-            let chrome_alpha = p.alpha(nav_page_alpha * self.preview_chrome);
-            crate::ui::widgets::draw_back_control_at(
-                chrome_alpha,
-                crate::ui::widgets::back_control_focused(f),
-                crate::ui::detail_layout::BACK_DISC,
-            );
-            // The page's own header discs: Home beside Back, Search and Settings ahead of the
-            // clock (which the dispatcher paints at `HEADER_CLOCK_X`).
-            for ctl in HeaderCtl::ALL {
-                let focused = f
-                    .focus
-                    .current
-                    .is_some_and(|k| k.entry == self.entry && k.elem == ctl.elem());
-                crate::ui::widgets::draw_own_disc(chrome_alpha, focused, ctl.icon(), ctl.rect());
-            }
-        }
         let hero_vis = hero_alpha(self.scroll.pos, HERO_FADE);
         if hero_vis > 0.01 {
             self.draw_hero(p.translate(0.0, -self.scroll.pos).alpha(hero_vis), f, d);
         }
         if let Some(d) = d {
-            self.draw_compact_title(p, d, hero_vis, f.measure);
             let focus = f
                 .focus
                 .current
@@ -2573,6 +2685,18 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                         },
                         f.measure,
                     ),
+                    8 => collection::draw(
+                        below_hero,
+                        d,
+                        &self.collection,
+                        top,
+                        match focus {
+                            Some(Located::Collection(i)) => Some(i),
+                            _ => None,
+                        },
+                        focus == Some(Located::CollectionHeading),
+                        f.measure,
+                    ),
                     4 => cast::draw(
                         below_hero,
                         d,
@@ -2609,6 +2733,10 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
                     _ => {}
                 }
             }
+            // The header stays put while the blocks scroll, so they go UNDER it (#652): the veil
+            // melts them away before they reach the discs, and the title and discs draw over it.
+            self.draw_header_veil(below_hero, d, f.measure, preview.picture);
+            self.draw_compact_title(p, d, hero_vis, f.measure);
         } else if meta.detail_loading() {
             crate::ui::widgets::Spinner::new(
                 crate::ui::consts::SCR_W * 0.5,
@@ -2618,6 +2746,27 @@ impl<H: ContentLike + crate::screens::registry::MetadataLike> Screen<H> for Deta
             .phase(self.spin_ms as u32)
             .tint(theme::TEXT_SECONDARY)
             .draw(&Env::inert(), p);
+        }
+
+        // **The page's own way back**: the reference's disc at the header's corner, pinned (it does
+        // not scroll) and carried by the page's own chrome fade. Its press is the dispatcher's Back
+        // group, so this is the DRAWING half of `back_control`.
+        if !self.full_trailer() {
+            let chrome_alpha = p.alpha(nav_page_alpha * self.preview_chrome);
+            crate::ui::widgets::draw_back_control_at(
+                chrome_alpha,
+                crate::ui::widgets::back_control_focused(f),
+                crate::ui::detail_layout::BACK_DISC,
+            );
+            // The page's own header discs: Home beside Back, Search and Settings ahead of the
+            // clock (which the dispatcher paints at `HEADER_CLOCK_X`).
+            for ctl in HeaderCtl::ALL {
+                let focused = f
+                    .focus
+                    .current
+                    .is_some_and(|k| k.entry == self.entry && k.elem == ctl.elem());
+                crate::ui::widgets::draw_own_disc(chrome_alpha, focused, ctl.icon(), ctl.rect());
+            }
         }
 
         // Full-trailer mode's transport, last and unscrolled: it is the page's topmost layer in
@@ -2785,7 +2934,7 @@ impl DetailScreen {
             crate::ui::widgets::hero_scrim(
                 p,
                 visible * self.preview_field,
-                d.is_some_and(hero::has_people),
+                d.is_some_and(table::has_facts),
             );
         }
         if self.scroll.pos > 0.0 && preview.picture {
@@ -2889,10 +3038,18 @@ impl DetailScreen {
             self.draw_identity_line(prose, d, chain.meta_y, cx.measure);
             self.draw_ratings(prose, d, chain.ratings_y, cx.measure);
         }
+        // **The motto opens the prose**: the title's own one-liner, over the synopsis it introduces.
+        let motto_h = d.map_or(0.0, |d| motto_block_h(d, measure));
+        if let Some(d) = d.filter(|_| motto_h > 0.0) {
+            motto_view(d, measure).draw(
+                synopsis_alpha,
+                Rect::new(crate::ui::detail_layout::HERO_TEXT_X, chain.syn_y, HERO_TEXT_W, 0.0),
+            );
+        }
         if !synopsis.is_empty() {
             synopsis_view.draw(
                 synopsis_alpha,
-                Rect::new(crate::ui::detail_layout::HERO_TEXT_X, chain.syn_y, HERO_TEXT_W, 0.0),
+                Rect::new(crate::ui::detail_layout::HERO_TEXT_X, chain.syn_y + motto_h, HERO_TEXT_W, 0.0),
             );
             // The accordion's mark, in the synopsis' own ink family: pressable text is a text
             // MARK in this app (`text_view::more_mark`), and it is drawn only while the blurb is
@@ -2915,18 +3072,10 @@ impl DetailScreen {
                 .draw(synopsis_alpha, rect);
             }
         }
-        if let Some(d) = d {
-            // The cast/crew band stays in the hero: it is what carries `Directed by` (and, for a
-            // show, `Created by`) and the first names, which is the only place the page names a
-            // DIRECTOR. The photo shelf further down is the browsable one.
-            hero::draw_people(chrome, d, chain.people_y, measure);
-            // **The details table**: the reference's key-plus-chips rows under both columns. Its
-            // genre chips are LINKS, and the row is a focus group of its own (`table::GENRES_GROUP`)
-            // — which is what makes them reachable with the remote for the first time.
-            if chain.table_h > 0.0 {
-                let rows = table::rows(d, chain.table_y, measure);
-                table::draw(chrome, &rows, 0.0, focus_now, measure);
-            }
+        // The linked facts under the prose and the tags across the page (`table`): the cast is not
+        // repeated here, its shelf is right below.
+        if d.is_some() {
+            table::draw(chrome, &self.links(meta, measure), focus_now);
         }
         // Full-trailer mode takes the action row with the rest of the page: the viewer asked for
         // the trailer and nothing else, and the transport drawn over the top
@@ -3169,6 +3318,38 @@ impl DetailScreen {
         }
     }
 
+    /// The settled top of the first block below the hero, or `MAX` on a page that has none.
+    fn first_block_top(&self, d: &Detail, measure: &dyn crate::ui::machine::Measure) -> f32 {
+        let (sections, n) = self.sections(Some(d));
+        (n > 1).then(|| self.section_top_settled(sections[1], d, measure)).unwrap_or(f32::MAX)
+    }
+
+    /// The page's own ground over the header band, solid behind the discs and gone by the line
+    /// where a block rests, so the flow melts under the header and never stops at an edge.
+    fn draw_header_veil(&self, p: Painter, d: &Detail, measure: &dyn crate::ui::machine::Measure, picture: bool) {
+        use crate::ui::{consts::SCR_W, detail_layout::{BACK_DISC, TOP_MARGIN}};
+        let alpha = header_veil_alpha(self.scroll.pos, self.first_block_top(d, measure));
+        if alpha <= 0.0 {
+            return;
+        }
+        let solid = BACK_DISC.y + BACK_DISC.h;
+        // The ground's own colour at each corner, so the band is not a tint of its own.
+        let at = |x: f32, y: f32, a: f32| {
+            if picture {
+                return theme::with_a(theme::PLANE_COVER, a);
+            }
+            let [r, g, b] = self.ground.sample(Rect::FULL, x, y);
+            [r, g, b, a]
+        };
+        let p = p.alpha(alpha);
+        for (y0, y1, foot) in [(0.0, solid, 1.0), (solid, TOP_MARGIN, 0.0)] {
+            p.grad4(
+                Rect::new(0.0, y0, SCR_W, y1 - y0),
+                [at(0.0, y0, 1.0), at(SCR_W, y0, 1.0), at(SCR_W, y1, foot), at(0.0, y1, foot)],
+            );
+        }
+    }
+
     fn draw_compact_title(&self, p: Painter, d: &Detail, hero_visible: f32, measure: &dyn crate::ui::machine::Measure) {
         if hero_visible >= 0.99 {
             return;
@@ -3183,27 +3364,14 @@ impl DetailScreen {
         // ANCHOR two sections further down showed it for the whole cast row — with the wordmark
         // drawn straight through the headshots' names, since the flow is not clipped and must not
         // be: content stopping dead at a line is not what the page does anywhere else.
-        let (sections, n) = self.sections(Some(d));
-        let first_top = (n > 1)
-            .then(|| self.section_top_settled(sections[1], d, measure))
-            .unwrap_or(f32::MAX);
-        let alpha = compact_title_alpha(self.scroll.pos, first_top, hero_visible);
+        let alpha = compact_title_alpha(self.scroll.pos, self.first_block_top(d, measure), hero_visible);
         if alpha <= 0.01 {
             return;
         }
-        let band = crate::ui::hero_logo::band_h(LogoRung::Compact);
         HeroLogo::new(d.sid, &d.rk, &d.title, LogoRung::Compact)
             .align(HAlign::Center)
-            .draw(
-                p.alpha(alpha),
-                Rect::new(
-                    crate::ui::consts::MARGIN_X,
-                    crate::ui::detail_layout::COMPACT_TITLE_BOT - band,
-                    crate::ui::consts::SCR_W - 2.0 * crate::ui::consts::MARGIN_X,
-                    band,
-                ),
-                measure,
-            );
+            .middle()
+            .draw(p.alpha(alpha), crate::ui::detail_layout::COMPACT_TITLE, measure);
     }
 
     fn record_stops<H: ContentLike + crate::screens::registry::MetadataLike>(&self, f: &mut DrawFrame<'_, '_, H>) {
@@ -3230,13 +3398,10 @@ impl DetailScreen {
         if self.synopsis_more_rect(f.cx.measure, meta).is_some() {
             elems.push((hero::ELEM_SYNOPSIS_MORE, Activate::Press));
         }
-        // **The genre chips are links** to the Library filtered by that genre, and the pointer must
-        // be able to press them. They live in the details table now, which is also where their
-        // focus group is; the studios are drawn beside them and go nowhere, so they take no stop.
-        if let Some(d) = self.detail(meta) {
-            for i in 0..d.genres.len().min(table::GENRES_MAX) {
-                elems.push((genre_elem(i), Activate::Press));
-            }
+        // Every linked fact and tag, for the pointer: the same list the focus groups walk. Not in
+        // full-trailer mode, which draws none of them.
+        if !self.full_trailer() {
+            elems.extend(self.links(meta, f.cx.measure).stops().map(|e| (e, Activate::Press)));
         }
         if let Some(d) = self.detail(meta) {
             elems.extend(
@@ -3259,6 +3424,14 @@ impl DetailScreen {
                 (0..d.related.len().min(512))
                     .filter_map(|i| related::elem(i).map(|e| (e, Activate::Press))),
             );
+            elems.extend(
+                (0..collection::len(d))
+                    .filter_map(|i| collection::elem(i).map(|e| (e, Activate::Press))),
+            );
+            // After the cards, so the heading wins wherever its focused face overlaps them.
+            if collection::len(d) > 0 {
+                elems.push((collection::HEADING_ELEM, Activate::Direct));
+            }
             elems.extend(
                 (0..d.credits_len().min(512))
                     .filter_map(|i| cast::elem(i).map(|e| (e, Activate::Press))),
@@ -3391,6 +3564,19 @@ fn hero_blurb<'a>(
     )
 }
 
+/// The motto over the synopsis: the prose's own size in the bold cut, two lines at most.
+fn motto_view<'a>(d: &'a Detail, measure: &'a dyn crate::ui::machine::Measure) -> crate::ui::text_view::TextView<'a> {
+    crate::ui::hero_synopsis(&d.tagline, "").with_measure(measure).bold().max_lines(2)
+}
+
+/// The motto's height and the air under it: what the synopsis moves down by. `0` without one.
+fn motto_block_h(d: &Detail, measure: &dyn crate::ui::machine::Measure) -> f32 {
+    if d.tagline.trim().is_empty() {
+        return 0.0;
+    }
+    motto_view(d, measure).measure_h(crate::ui::detail_layout::HERO_TEXT_W) + theme::space::SM
+}
+
 /// The synopsis accordion's own focus group: ONE element, the `MORE` mark under the prose. Its
 /// own group rather than a slot on the action row, because it is not a control in that row: it
 /// sits above it, in the copy column, and only exists while the blurb is cut.
@@ -3463,11 +3649,13 @@ enum Located {
     /// One of the page's own header discs (Home, Search, Settings).
     Header(HeaderCtl),
     Synopsis,
-    /// A genre chip in the details table — a LINK into the Library filtered by that genre.
-    Genre(usize),
+    /// A chip of the linked facts or the tags, by its element (see `table`).
+    Link(u32),
     Season(usize),
     Episode(usize, episodes::Row),
     Related(usize),
+    Collection(usize),
+    CollectionHeading,
     Extras(usize),
     Cast(usize),
     GuestStars(usize),
@@ -3480,10 +3668,12 @@ impl Located {
             Self::Hero(control) => Some(control.elem()),
             Self::Header(control) => Some(control.elem()),
             Self::Synopsis => Some(hero::ELEM_SYNOPSIS_MORE),
-            Self::Genre(index) => Some(genre_elem(index)),
+            Self::Link(elem) => Some(elem),
             Self::Season(index) => season::elem(index),
             Self::Episode(index, row) => episodes::elem(index, row),
             Self::Related(index) => related::elem(index),
+            Self::Collection(index) => collection::elem(index),
+            Self::CollectionHeading => Some(collection::HEADING_ELEM),
             Self::Extras(index) => extras::elem(index),
             Self::Cast(index) => cast::elem(index),
             Self::GuestStars(index) => guest_stars::elem(index),
@@ -3492,10 +3682,11 @@ impl Located {
     }
     fn section(self) -> i32 {
         match self {
-            Self::Hero(_) | Self::Synopsis | Self::Genre(_) | Self::Header(_) => 0,
+            Self::Hero(_) | Self::Synopsis | Self::Link(_) | Self::Header(_) => 0,
             Self::Season(_) => 1,
             Self::Episode(_, _) => 2,
             Self::Related(_) => 3,
+            Self::Collection(_) | Self::CollectionHeading => 8,
             Self::Extras(_) => 6,
             Self::Cast(_) => 4,
             Self::GuestStars(_) => 5,
@@ -3508,10 +3699,12 @@ impl Located {
             Self::Hero(_) => hero::HERO_GROUP,
             Self::Header(_) => HEADER_GROUP,
             Self::Synopsis => SYNOPSIS_GROUP,
-            Self::Genre(_) => table::GENRES_GROUP,
+            Self::Link(elem) => table::group_of(elem),
             Self::Season(_) => season::SEASON_GROUP,
             Self::Episode(_, _) => episodes::EPISODES_GROUP,
             Self::Related(_) => related::RELATED_GROUP,
+            Self::Collection(_) => collection::COLLECTION_GROUP,
+            Self::CollectionHeading => collection::HEADING_GROUP,
             Self::Extras(_) => extras::EXTRAS_GROUP,
             Self::Cast(_) => cast::CAST_GROUP,
             Self::GuestStars(_) => guest_stars::GUEST_STARS_GROUP,
@@ -3523,8 +3716,8 @@ impl Located {
         match self {
             Self::Hero(c) => c.elem() as usize,
             Self::Header(c) => c.index(),
-            Self::Synopsis | Self::Genre(_) => 0,
-            Self::Season(i) | Self::Episode(i, _) | Self::Related(i) | Self::Extras(i) | Self::Cast(i)
+            Self::Synopsis | Self::Link(_) | Self::CollectionHeading => 0,
+            Self::Collection(i) | Self::Season(i) | Self::Episode(i, _) | Self::Related(i) | Self::Extras(i) | Self::Cast(i)
             | Self::GuestStars(i) | Self::SeasonRail(i) => i,
         }
     }
@@ -3613,7 +3806,12 @@ impl DetailScreen {
         if self.return_waiting(meta) { return; }
         let Some(located) = focus.filter(|key| key.entry == self.entry).and_then(|key| self.locate(key.elem, meta)) else { return };
         let Some(detail) = self.detail(meta) else { return };
-        self.scroll_target = if located.section() == 0 { 0.0 } else {
+        self.scroll_target = if let Located::Link(elem) = located {
+            // The hero rests at the top; a chip past the safe foot (a long synopsis pushes the
+            // facts down, and the tags sit under the poster) brings the page up just enough.
+            let foot = self.links(meta, measure).chip(elem).map_or(0.0, |c| c.rect.y + c.rect.h);
+            (foot + crate::ui::consts::MARGIN_Y - crate::ui::consts::SCR_H).max(0.0)
+        } else if located.section() == 0 { 0.0 } else {
             // An episode reveals its own ROW, not just the section top: the list is vertical now
             // (issue #498), so walking up/down must keep the focused row in view. The season COLUMN
             // (issue #449) is the same shape: reveal the focused CARD, not merely the column's top.
@@ -3757,7 +3955,13 @@ impl DetailScreen {
                 _ => None,
             };
             self.related
-                .update(d.related.len(), related_focus, &RowStyle::HOME, dt);
+                .update(d.related.len(), related_focus, &related::STYLE, dt);
+            let collection_focus = match focused {
+                Some(Located::Collection(i)) => Some(i),
+                _ => None,
+            };
+            self.collection
+                .update(collection::len(d), collection_focus, &RowStyle::EPISODE, dt);
             let extras_focus = match focused {
                 Some(Located::Extras(i)) => Some(i),
                 _ => None,
@@ -4211,9 +4415,9 @@ impl DetailScreen {
         let local = self.locate(elem, meta).and_then(Located::local_key).unwrap_or(elem);
         match self.locate(elem, meta) {
             Some(Located::Hero(ctl)) => self.activate_hero(ctl, cx, fx, meta),
-            Some(Located::Genre(i)) => {
-                if let Some(genre) = self.detail(meta).and_then(|d| d.genres.get(i).cloned()) {
-                    fx.push(Fx::App(AppFx::Library(crate::screens::registry::LibraryReq::OpenGenre(genre))));
+            Some(Located::Link(elem)) => {
+                if let Some(arg) = self.detail(meta).and_then(|d| table::target(d, elem)) {
+                    self.content(fx, ContentReq::Push(arg));
                 }
             }
             // The accordion is one-way: the press opens the whole blurb and the mark leaves with
@@ -4250,6 +4454,20 @@ impl DetailScreen {
                     .unwrap_or(related::Action::None);
                 if let related::Action::OpenDetail(sid, rk) = action {
                     self.content(fx, ContentReq::Push(ContentArg::Detail { sid, rk }));
+                }
+            }
+            Some(Located::Collection(_)) => {
+                let action = self
+                    .detail(meta)
+                    .map(|d| collection::action(d, local))
+                    .unwrap_or(related::Action::None);
+                if let related::Action::OpenDetail(sid, rk) = action {
+                    self.content(fx, ContentReq::Push(ContentArg::Detail { sid, rk }));
+                }
+            }
+            Some(Located::CollectionHeading) => {
+                if let Some(target) = self.detail(meta).and_then(collection::target) {
+                    self.content(fx, ContentReq::Push(target));
                 }
             }
             Some(Located::Extras(_)) => {

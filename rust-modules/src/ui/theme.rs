@@ -351,9 +351,6 @@ pub const DISC_FOCUS_SCALE: f32 = 1.06;
 pub const ROW_FOCUS_W: f32 = 4.0;
 pub const ROW_FOCUS_OFFSET: f32 = 2.0;
 pub const EPISODE_FOCUS_WASH: [f32; 4] = with_a(WHITE, 0.08);
-/// The mockup's `.ob` (a player transport disc): a white 16% face under a white 60% outline.
-pub const PLAYER_DISC_FOCUS_FILL: [f32; 4] = with_a(WHITE, 0.16);
-pub const PLAYER_DISC_FOCUS_RING: [f32; 4] = with_a(WHITE, 0.60);
 /// The reference menu panel's hairline: `border: 1px solid rgba(255,255,255,0.12)`.
 pub const MENU_PANEL_RIM: [f32; 4] = with_a(WHITE, 0.12);
 /// The mockup's `.opt` (a row of the player's track/options menu): a white 12% wash, no outline.
@@ -549,10 +546,9 @@ pub const CONTROL_SPENT_FILL: [f32; 4] = mix(LABEL_AMBER, SHELF_1000, 1.0 - CONT
 /// to the state that still has the caret to help it — see `field::draw`'s `ink_target`.
 pub const FIELD_EDITING_INK: [f32; 4] = TEXT_PRIMARY;
 
-/// The cool-tinted selected-row fill while a table field accepts text. Reuses [`COOL_150`]
-/// rather than the default near-white [`ACCENT`], so editing is visibly distinct without a stroke or
-/// a new palette stop; the existing near-black accent ink remains legible over it.
-pub const TABLE_FIELD_EDITING_FILL: [f32; 4] = PAPER_0;
+/// The row fill while a table field accepts text: a dark well, drawn inside an [`ACCENT`] outline.
+/// The row keeps its light ink while editing, so this can never be a light tone (#648).
+pub const TABLE_FIELD_EDITING_FILL: [f32; 4] = SHELF_900;
 
 /// The Search query field's **focused-but-not-editing** ink — the `hot` cross-fade's bright
 /// endpoint for the one state that has no caret, no keyboard and (since 2026-09-04) no plate to
@@ -676,33 +672,9 @@ pub const CONTROL_POINTED_FILL_UNKEYED: [f32; 4] = with_a(WHITE, 0.22);
 /// composition. This edge keeps the same white material and 1.25px geometry as unkeyed focus, but
 /// at .34 remains clearly subordinate to focus's pure-white perimeter.
 pub const CONTROL_RIM_IDLE_UNKEYED: [f32; 4] = with_a(WHITE, 0.34);
-/// The **focused** control's edge on the unkeyed ground — the one place in the app a rim goes to
-/// pure white instead of [`CARD_SHEEN`]'s .22.
-///
-/// The focused face is [`ACCENT`], a near-white capsule, and the brightest ground the app can be
-/// asked to sit on is a snow frame: the line has to stay brighter than BOTH, and light is the only
-/// thing the two polarities of an unknown frame agree on. It is not an ink line — an even dark ring
-/// reads as a moulded plastic edge, i.e. volume drawn ON the control rather than the control's own
-/// boundary.
-///
-pub const CONTROL_RIM_FOCUS_UNKEYED: [f32; 4] = WHITE;
-/// The unkeyed stroke width — a quarter px over [`CARD_SHEEN_W`], the design's
-/// `inset 0 0 0 1.25px`. Both states keep one geometry; state changes brightness, not shape.
-/// Nothing brighter than white is available to boost the crown with, which is why the unkeyed rim
-/// asks for no top weight and carries its light INWARD instead — see
-/// [`CONTROL_RIM_FOCUS_UNKEYED_GLOW`].
-pub const CONTROL_RIM_FOCUS_UNKEYED_W: f32 = 1.25;
-/// **The unkeyed focused face's ÉTLIV** — the light that spills inward off that pure-white line, as
-/// `[top depth px, top weight, bottom depth px, bottom weight]`.
-///
-/// The design states it as two inset shadows either side of the perimeter —
-/// `inset 0 5px 6px -3px white` and `inset 0 -3px 5px -3px white .55` — i.e. a strong fall from the
-/// top edge and a weaker one from the bottom, over a face that is near-white already. It is what
-/// stops the capsule reading as a flat chip when the frame behind it is unknown: an edge alone says
-/// where the object stops, and this says the object has a TOP. The weights are the design's; the
-/// depths are its blur radii read as how far the light reaches in, which is what an SDF falloff can
-/// express and a CSS spread cannot be transcribed into.
-pub const CONTROL_RIM_FOCUS_UNKEYED_GLOW: [f32; 4] = [5.0, 1.0, 2.5, 0.55];
+/// The idle stroke width over video, a quarter px over [`CARD_SHEEN_W`]. Focus takes
+/// [`CONTROL_FOCUS_W`] instead: a coloured line this thin does not read from the couch.
+pub const CONTROL_RIM_IDLE_UNKEYED_W: f32 = 1.25;
 
 /// **THE FOCUS CAST** — what a control face casts once the remote is on it, as two stops of
 /// `(dy, blur, alpha)` over [`CARD_SHADOW`]'s black.
@@ -1135,15 +1107,12 @@ pub const INK_ON_RESUME: [f32; 4] = LABEL_INK;
 
 // ── A list row's trailing VALUE read-out ─────────────────────────────────────
 /// The word at a row's trailing edge that says what it is SET to (`On`/`Off`, "English"), over the
-/// FOCUSED row's near-white pill. One step behind the label so the label is what you read and the
-/// value is what you check — and an ALPHA of the pill's own ink rather than a grey, because a grey
-/// over near-white goes muddy where black at a weight stays clean. Unfocused rows use
-/// [`TEXT_SECONDARY`] (and [`TEXT_TERTIARY`] when quietened), which need no token of their own,
-/// and [`ROW_VALUE_INK_DIM`] on a dim row.
-pub const ROW_VALUE_INK_ON: [f32; 4] = with_a(BLACK, 0.60);
-/// The same read-out a further step back — see [`ROW_VALUE_INK_ON`]. Derived from [`ACCENT_INK`]
-/// rather than black: at .38 the ink is thin enough that its HUE starts to show, and the pill's own
-/// near-black is the one this must not look tinted against.
+/// FOCUSED row's plate ([`FOCUS_PLATE`]), and a focused row's detail line. One step behind the label
+/// so the label is what you read and the value is what you check. This is an alpha of the plate's own
+/// dark ink. Unfocused rows use [`TEXT_SECONDARY`] (and [`TEXT_TERTIARY`] when
+/// quietened), which need no token of their own, and [`ROW_VALUE_INK_DIM`] on a dim row.
+pub const ROW_VALUE_INK_ON: [f32; 4] = with_a(ACCENT_INK, 0.78);
+/// The same read-out a further step back — see [`ROW_VALUE_INK_ON`].
 pub const ROW_VALUE_INK_ON_DIM: [f32; 4] = with_a(ACCENT_INK, 0.38);
 /// An unfocused **dim** row's read-out (`table::Row::dim` — an unavailable step, a limit reached).
 /// The dim row's label is already [`TEXT_TERTIARY`], and the value keeps its one step behind the

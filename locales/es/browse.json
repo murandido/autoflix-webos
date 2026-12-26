@@ -108,6 +108,8 @@
   "browse.detail.starring": "Reparto",
   "browse.detail.tonemap_needs": "el mapeo de tonos requiere",
   "browse.detail.studios": "Estudios",
+  "browse.detail.tags": "Etiquetas",
+  "browse.detail.written_by": "Guion",
   "browse.detail.trailer": "Tráiler",
   "browse.detail.unfavorite": "Quitar de favoritos",
   "browse.detail.unknown": "Desconocido",
@@ -420,6 +422,7 @@
   "browse.library.all": "Todos",
   "browse.library.all_genres": "Todos los géneros",
   "browse.library.check_shares": "Buscar nuevas bibliotecas compartidas",
+  "browse.listing.empty": "Todavía no hay nada aquí",
   "browse.library.empty": "No hay bibliotecas en este servidor",
   "browse.library.filter": "Filtrar",
   "browse.library.filter_by": "Filtrar por",
@@ -497,15 +500,9 @@
   "browse.person.age": "Edad {age}",
   "browse.person.born": "Nacimiento: {date}",
   "browse.person.born_place": "Nacimiento: {date}, {place}",
-  "browse.person.credits": {
-    "one": "{count} crédito · Más recientes primero.",
-    "many": "{count} créditos · Más recientes primero.",
-    "other": "{count} créditos · Más recientes primero."
-  },
   "browse.person.died": "Fallecimiento: {date}",
   "browse.person.empty": "No hay títulos de esta persona en tus bibliotecas",
   "browse.person.eyebrow": "PERSONA",
-  "browse.person.filmography": "Filmografía",
   "browse.person.films": {
     "one": "{count} película",
     "many": "{count} películas",
@@ -513,7 +510,6 @@
   },
   "browse.person.library_both": "{films} y {shows} en esta biblioteca",
   "browse.person.library_one": "{titles} en esta biblioteca",
-  "browse.person.other": "Otros",
   "browse.person.shows": {
     "one": "{count} serie",
     "many": "{count} series",

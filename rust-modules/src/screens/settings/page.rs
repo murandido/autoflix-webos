@@ -160,6 +160,8 @@ enum Field {
     SubtitleBackground,
     /// #370: ask or auto-skip for server-marked intro/credits segments.
     SkipMarkers,
+    /// #637: how long automatic playback goes on with nobody at the remote.
+    StillWatching,
 }
 
 impl Field {
@@ -174,6 +176,7 @@ impl Field {
             Self::SubtitlePosition => crate::i18n::msg::settings_playback_subtitle_position(),
             Self::SubtitleBackground => crate::i18n::msg::settings_playback_subtitle_background(),
             Self::SkipMarkers => crate::i18n::msg::settings_playback_skip_markers(),
+            Self::StillWatching => crate::i18n::msg::settings_playback_still_watching(),
         }
     }
 
@@ -191,6 +194,7 @@ impl Field {
                 crate::i18n::msg::settings_playback_subtitle_background_detail()
             }
             Self::SkipMarkers => crate::i18n::msg::settings_playback_skip_markers_detail(),
+            Self::StillWatching => crate::i18n::msg::settings_playback_still_watching_detail(),
         }
     }
 }
@@ -206,6 +210,7 @@ enum Value {
     SubtitlePosition(u8),
     SubtitleBackground(u8),
     Markers(crate::server::session::MarkerPolicy),
+    StillWatching(u8),
 }
 
 #[derive(Clone)]
@@ -215,7 +220,6 @@ enum Action {
     /// Choose one option in the open picker.
     Pick(Value),
     /// Flip the Library's Recently Added shelf in place (#297).
-    ToggleRecentlyAdded,
     /// Show or hide the library's Colecciones tab (#545).
     ToggleCollections,
     /// Walk to the server picker page.
@@ -328,11 +332,9 @@ pub(crate) struct RootPage {
     copy: String,
     root_copy: String,
     pending: Option<Pending>,
-    /// The "Show recently added" switch's optimistic value until its write lands (#297). Kept
+    /// The "Show collections" switch's optimistic value until its write lands (#545). Kept
     /// outside [`State`] on purpose: this page's logical state is a recorded shape, and the
     /// setting is an install-wide preference with a process copy of its own.
-    pending_recent: Option<(bool, crate::storage_worker::TypedTicket<bool>)>,
-    /// The "Show collections" switch's optimistic value until its write lands (#545).
     pending_collections: Option<(bool, crate::storage_worker::TypedTicket<bool>)>,
     /// Which section each ROOT row is in, in the same flat order the table draws them. Built by
     /// [`Self::rebuild`] and read by the rail's highlight: a projection of the rows, not a choice
@@ -374,7 +376,6 @@ impl RootPage {
             copy: String::new(),
             root_copy: String::new(),
             pending: None,
-            pending_recent: None,
             pending_collections: None,
             row_groups: Vec::new(),
             alert: DecisionPrompt::new(
@@ -513,9 +514,10 @@ impl RootPage {
     fn appearance_layout(c: Rect) -> AppearanceLayout {
         const SEG_GAP: f32 = 34.0;
         const SEG_H: f32 = 101.0;
-        const TRACK_W: f32 = 418.0;
+        const TRACK_W: f32 = 3.0 * OPT_W + 2.0 * 8.0 + 12.0;
         const TRACK_H: f32 = 64.0;
-        const OPT_W: f32 = 130.0;
+        // "Título y año" is the longest option, and it needs air on both sides.
+        const OPT_W: f32 = 180.0;
         const OPT_H: f32 = 52.0;
         const TOGGLE_H: f32 = 110.0;
         const SW_W: f32 = 84.0;
@@ -602,16 +604,22 @@ impl RootPage {
         }
     }
 
+    /// Air under the setting the cursor is on, so its plate never touches the screen's foot.
+    const APP_FOOT: f32 = 32.0;
+
     /// Keep the focused Apariencia leaf inside the main column: the panel scrolls like the
     /// mockup's own `main` so the switches are reachable.
     fn reveal_appearance(&mut self, i: usize) {
         let layout = Self::layout();
         let a = Self::appearance_layout(layout.content);
-        let rect = a.rects[i.min(APP_LEN - 1)];
+        let i = i.min(APP_LEN - 1);
         let top = layout.content.y;
+        // The whole setting, its label included.
+        let rect = Self::app_area(&a, i);
         let mut next = self.state.app_scroll as f32;
         if rect.y - next < top { next = rect.y - top; }
-        if rect.y + rect.h - next > 1080.0 { next = rect.y + rect.h - 1080.0; }
+        let foot = 1080.0 - Self::APP_FOOT;
+        if rect.y + rect.h - next > foot { next = rect.y + rect.h - foot; }
         self.state.app_scroll = next.clamp(0.0, Self::appearance_max_scroll()).round() as u32;
     }
 
@@ -851,6 +859,7 @@ impl RootPage {
             Value::SubtitlePosition(step) => PreferenceCmd::SubtitlePosition { step, reply },
             Value::SubtitleBackground(step) => PreferenceCmd::SubtitleBackground { step, reply },
             Value::Markers(policy) => PreferenceCmd::MarkerPolicy { policy, reply },
+            Value::StillWatching(episodes) => PreferenceCmd::StillWatching { episodes, reply },
         };
         self.pending = Some(Pending::Local(rx));
         self.state.busy = true;
@@ -871,6 +880,7 @@ impl RootPage {
                 Value::SubtitleBackground(crate::route::subtitle_background_step())
             }
             Field::SkipMarkers => Value::Markers(crate::route::marker_policy()),
+            Field::StillWatching => Value::StillWatching(crate::route::still_watching()),
         }
     }
 
@@ -947,6 +957,10 @@ impl RootPage {
             .enumerate()
             .map(|(i, label)| (label.into(), Value::SubtitleBackground(i as u8)))
             .collect(),
+            Field::StillWatching => std::iter::once(0)
+                .chain(crate::server::session::STILL_WATCHING_STEPS)
+                .map(|n| (still_watching_label(n), Value::StillWatching(n)))
+                .collect(),
             Field::SkipMarkers => [
                 crate::server::session::MarkerPolicy::Ask,
                 crate::server::session::MarkerPolicy::Auto,
@@ -1060,24 +1074,11 @@ impl RootPage {
         if crate::route::up_next_offered() {
             triples.push(self.field_row(Field::UpNextWindow));
         }
+        // Only a next episode that starts by itself has anything to ask about.
+        if crate::route::up_next_auto_advances() {
+            triples.push(self.field_row(Field::StillWatching));
+        }
         triples.push(self.field_row(Field::SkipMarkers));
-        let recent = self
-            .pending_recent
-            .as_ref()
-            .map_or_else(crate::route::show_recently_added, |(on, _)| *on);
-        triples.push((
-            Row::new(crate::i18n::msg::settings_library_recently_added())
-                .detail(crate::i18n::msg::settings_library_recently_added_detail())
-                .toggle(recent)
-                .dim(self.state.busy),
-            Action::ToggleRecentlyAdded,
-            if recent {
-                crate::i18n::msg::widgets_toggle_on()
-            } else {
-                crate::i18n::msg::widgets_toggle_off()
-            }
-            .into(),
-        ));
         let collections = self
             .pending_collections
             .as_ref()
@@ -1168,37 +1169,81 @@ impl RootPage {
         self.state.selected = self.active().sel;
     }
 
-    /// The Apariencia grid's arrows: rows of cards and switches the page steps itself.
+    /// The Apariencia setting a leaf belongs to, as its leaves: the four themes, the six accents,
+    /// the two segmented rows and each switch.
+    fn app_row(i: usize) -> std::ops::Range<usize> {
+        match i {
+            0..=2 => 0..3,
+            3..=5 => 3..6,
+            _ => i..i + 1,
+        }
+    }
+
+    /// Where the cursor lands in a setting: on the value it holds now.
+    fn app_seat(row: &std::ops::Range<usize>) -> usize {
+        let now = match row.start {
+            0 => crate::route::text_scale() as usize,
+            3 => crate::route::card_labels() as usize,
+            _ => 0,
+        };
+        (row.start + now).min(row.end - 1)
+    }
+
+    /// The whole area of a setting, wider than its ink so the plate behind it does not touch the
+    /// words.
+    fn app_area(a: &AppearanceLayout, i: usize) -> Rect {
+        const PAD_X: f32 = 24.0;
+        let r = match i {
+            0..=5 => a.seg_rows[i / 3],
+            _ => a.toggle_rows[(i - 6).min(2)],
+        };
+        Rect::new(r.x - PAD_X, r.y, r.w + 2.0 * PAD_X, r.h)
+    }
+
+    /// The Apariencia arrows: UP and DOWN go from setting to setting, LEFT and RIGHT between the
+    /// values of one.
     fn appearance_step(&self, i: usize, dir: Dir) -> Step<u32> {
         let mv = |to: usize| Step::Move(FocusKey { entry: self.entry, elem: app_elem(to) });
-        match i {
-            0..=2 => match dir {
-                Dir::Left if i > 0 => mv(i - 1),
-                Dir::Right if i < 2 => mv(i + 1),
-                Dir::Down => mv(3 + i),
-                _ => Step::Edge,
-            },
-            3..=5 => {
-                let o = i - 3;
-                match dir {
-                    Dir::Left if o > 0 => mv(i - 1),
-                    Dir::Right if o < 2 => mv(i + 1),
-                    Dir::Up => mv(o),
-                    Dir::Down => mv(6 + o),
-                    _ => Step::Edge,
-                }
-            }
-            6..=8 => {
-                let o = i - 6;
-                match dir {
-                    Dir::Up if o > 0 => mv(i - 1),
-                    Dir::Up => mv(3),
-                    Dir::Down if o < 2 => mv(i + 1),
-                    _ => Step::Edge,
-                }
-            }
+        let row = Self::app_row(i);
+        match dir {
+            Dir::Left if i > row.start => mv(i - 1),
+            Dir::Right if i + 1 < row.end => mv(i + 1),
+            Dir::Up if row.start > 0 => mv(Self::app_seat(&Self::app_row(row.start - 1))),
+            Dir::Down if row.end < APP_LEN => mv(Self::app_seat(&Self::app_row(row.end))),
             _ => Step::Edge,
         }
+    }
+
+    /// The ground of a setting while the cursor is anywhere in it, and a stop over all of it, so
+    /// pointing between its values still picks the setting up. A switch takes the amber plate; a
+    /// segmented row takes a quiet wash, because its chosen option is already amber.
+    fn appearance_area(&self, f: &mut DrawFrame<'_, '_, InnerHost>, a: &AppearanceLayout, i: usize) {
+        let r = Self::app_area(a, i);
+        let rect = Rect::new(r.x, r.y - self.state.app_scroll as f32, r.w, r.h);
+        let mut view = Self::main_view();
+        view.x = rect.x;
+        view.w = rect.w;
+        if rect.y + rect.h <= view.y || rect.y >= view.y + view.h {
+            return;
+        }
+        let row = Self::app_row(i);
+        let on = f.cx.focus.current.filter(|k| k.entry == self.entry).and_then(|k| app_index(k.elem));
+        if on.is_some_and(|i| row.contains(&i)) {
+            if row.len() > 1 {
+                let wash = theme::with_a(theme::CHROME_TEXT, 0.06);
+                f.painter.rect(rect, theme::CORNER, wash, wash, 0.0);
+            } else {
+                Self::focus_row(f.painter, rect);
+            }
+        }
+        f.stop(f.painter, Stop {
+            key: FocusKey { entry: self.entry, elem: app_elem(Self::app_seat(&row)) },
+            rect,
+            rest_rect: rect,
+            clip: view,
+            hover: Hover::Focus,
+            activate: Activate::Press,
+        });
     }
 
     /// One Apariencia leaf: the amber focus treatment when the cursor is on it (a ring on the
@@ -1211,16 +1256,8 @@ impl RootPage {
         }
         let key = FocusKey { entry: self.entry, elem: app_elem(i) };
         if f.cx.focus.current == Some(key) {
-            // A choice keeps its own face and wears the ring; a switch row takes the plate.
-            let radius = match i {
-                0..=5 => theme::CORNER,
-                _ => 0.0,
-            };
-            if radius >= 0.5 {
-                crate::ui::widgets::focus_ring(f.painter, rect, radius);
-            } else {
-                Self::focus_row(f.painter, rect);
-            }
+            // Only a segmented option draws its own mark; a switch lights its whole area.
+            crate::ui::widgets::focus_ring(f.painter, rect, theme::CORNER);
         }
         f.stop(f.painter, Stop {
             key,
@@ -1304,10 +1341,11 @@ impl RootPage {
         for s in 0..2 {
             let row = at(a.seg_rows[s]);
             p.rect(Rect::new(row.x, row.y, row.w, 1.0), 0.0, line, line, 0.0);
+            self.appearance_area(f, &a, s * 3);
             if let Ok(cs) = std::ffi::CString::new(seg_labels[s]) {
                 crate::ui::label::Label::new(cs.as_ptr(), 26, theme::CHROME_TEXT)
                     .v(crate::ui::label::VAlign::Middle)
-                    .draw(p, Rect::new(row.x, row.y + 19.0, row.w - 440.0, 64.0));
+                    .draw(p, Rect::new(row.x, row.y + 19.0, row.w - a.seg_tracks[s].w - 24.0, 64.0));
             }
             let tr = at(a.seg_tracks[s]);
             p.rect(tr, theme::CORNER, track, track, 0.0);
@@ -1352,7 +1390,7 @@ impl RootPage {
             let (ink, quiet) = if focused { (theme::FOCUS_INK, theme::FOCUS_INK) } else { (theme::CHROME_TEXT, soft) };
             // The focus plate goes UNDER the row's own ink: it is the row's ground, the way the
             // hand-drawn rows in `draw_rows` paint their plate before their label.
-            self.appearance_stop(f, 6 + s, row);
+            self.appearance_area(f, &a, 6 + s);
             Self::draw_run(
                 p,
                 toggles[s].0,
@@ -1420,23 +1458,6 @@ impl RootPage {
                 self.commit(value, fx);
                 self.close_picker(fx);
             }
-            Action::ToggleRecentlyAdded => {
-                // Flip the process copy this page shows (the same value the Library reads) and
-                // queue the durable write; the switch's face follows `pending_recent` until it
-                // lands, and the whole page is `busy` so a second press cannot race it.
-                let current = self
-                    .pending_recent
-                    .as_ref()
-                    .map_or_else(crate::route::show_recently_added, |(on, _)| *on);
-                let on = !current;
-                if let Ok(ticket) = crate::server::session::queue_update_ticket(move |current| {
-                    (current.show_recently_added() != on).then(|| current.with_show_recently_added(on))
-                }) {
-                    self.pending_recent = Some((on, ticket));
-                    self.state.busy = true;
-                }
-                self.rebuild(self.active().sel);
-            }
             Action::ToggleCollections => {
                 let current = self
                     .pending_collections
@@ -1478,6 +1499,7 @@ impl RootPage {
             | Value::LipSync(_)
             | Value::UpNext(_)
             | Value::Window(_)
+            | Value::StillWatching(_)
             | Value::SubtitleSize(_)
             | Value::SubtitlePosition(_)
             | Value::SubtitleBackground(_)
@@ -1581,7 +1603,7 @@ fn group_of(action: &Action) -> Group {
         Action::Servers | Action::SignOut => Group::Account,
         // The reference's *Pantalla de inicio*: this switch decides what the Home screen leads
         // with, so it belongs beside Home and not among the transport knobs.
-        Action::ToggleRecentlyAdded | Action::ToggleCollections => Group::Home,
+        Action::ToggleCollections => Group::Home,
         Action::Open(field) if field.is_subtitle() => Group::Subtitles,
         _ => Group::Playback,
     }
@@ -1602,6 +1624,14 @@ fn up_next_label(policy: crate::server::session::UpNextPolicy) -> &'static str {
         crate::server::session::UpNextPolicy::Auto => crate::i18n::msg::settings_playback_up_next_auto(),
         crate::server::session::UpNextPolicy::Ask => crate::i18n::msg::settings_playback_up_next_ask(),
         crate::server::session::UpNextPolicy::Off => crate::i18n::msg::settings_playback_up_next_off(),
+    }
+}
+
+fn still_watching_label(episodes: u8) -> String {
+    match episodes {
+        0 => crate::i18n::msg::settings_playback_still_watching_off().to_string(),
+        n => crate::i18n::msg::settings_playback_still_watching_limit(
+            n as i64, crate::ui::up_next::Unattended::minutes(n) as i64),
     }
 }
 
@@ -1673,27 +1703,7 @@ impl Machine<InnerHost> for RootPage {
             ScreenEvent::Tick(t) => {
                 self.alert.update(t.dt());
                 let had_rows = self.active().n_rows() > 0;
-                // #297: the recently-added switch's write landed. Publish the file's own answer
-                // into the process copy the Library reads before the page rebuilds its face.
                 let mut landed = false;
-                let recent_receipt = self.pending_recent.as_ref().and_then(|(_, ticket)| {
-                    match ticket.try_recv() {
-                        Ok(saved) => Some(saved),
-                        Err(mpsc::TryRecvError::Disconnected) => Some(false),
-                        Err(mpsc::TryRecvError::Empty) => None,
-                    }
-                });
-                if let Some(saved) = recent_receipt {
-                    if let Some(snapshot) = crate::server::session::peek_settled() {
-                        crate::route::restore_show_recently_added(snapshot.show_recently_added());
-                    }
-                    self.pending_recent = None;
-                    self.state.busy = false;
-                    if !saved {
-                        self.state.status = crate::i18n::msg::settings_playback_save_failed().into();
-                    }
-                    landed = true;
-                }
                 let collections_receipt = self.pending_collections.as_ref().and_then(|(_, ticket)| {
                     match ticket.try_recv() {
                         Ok(saved) => Some(saved),
@@ -2163,6 +2173,10 @@ impl Screen<InnerHost> for RootPage {
     fn crumb(&self, _cx: &Cx<'_, InnerHost>) -> Option<Cow<'_, str>> {
         None
     }
+    /// Settings opens over whatever page asked for it, so its Back returns there.
+    fn wants_back_mark(&self) -> bool {
+        true
+    }
     /// **UP from the rows is the shared bar, and DOWN comes back.** The same pair Home declares
     /// for its own strip: the bar is drawn above this page, so it is where UP goes, and a viewer
     /// with only a remote can reach the destinations and the avatar from here. Not while a picker
@@ -2476,77 +2490,7 @@ mod tests {
         assert!(page.pending.is_none(), "nothing was saved");
     }
 
-    /// #297: the Library's opt-in Recently Added shelf is a switch on this page. Its face reads
-    /// the process copy and its press arms a durable write, then the page publishes the file's own
-    /// answer.
-    #[test]
-    fn the_recently_added_switch_flips_in_place_and_publishes_its_write() {
-        let _serial = crate::testlock::serial();
-        let _session = crate::server::session::TempSession::new("prefs-recently-added");
-        crate::route::restore_show_recently_added(false);
-        let mut page = RootPage::new(EntryId(0));
-        on_section(&mut page, Group::Home);
-        let last = page
-            .actions
-            .iter()
-            .position(|action| matches!(action, Action::ToggleRecentlyAdded))
-            .expect("the recently-added switch is an action") as i32;
-        let row = page
-            .table
-            .sections
-            .iter()
-            .flat_map(|s| s.rows.iter())
-            .find(|r| r.label == crate::i18n::msg::settings_library_recently_added())
-            .expect("the switch is in the table");
-        assert_eq!(row.label, crate::i18n::msg::settings_library_recently_added());
-        assert_eq!(row.toggle, Some(false), "off by default");
-        assert!(matches!(page.actions[last as usize], Action::ToggleRecentlyAdded));
-        assert!(row.ticon.is_none(), "a switch opens nothing, so RIGHT is inert on it");
-
-        with_fx(|fx| page.activate(last as usize, fx));
-        assert!(page.pending_recent.is_some(), "the press arms the durable write");
-        assert!(page.state.busy, "the page shows the save in flight");
-        let row = page
-            .table
-            .sections
-            .iter()
-            .flat_map(|s| s.rows.iter())
-            .find(|r| r.label == crate::i18n::msg::settings_library_recently_added())
-            .expect("the switch is in the table");
-        assert_eq!(row.toggle, Some(true), "optimistic face");
-
-        // …and the landing publishes the file's answer into the process copy the Library reads.
-        let tick = Tick {
-            ms: 16,
-            dt_us: 16_000,
-        };
-        for _ in 0..1000 {
-            if page.pending_recent.is_none() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(2));
-            with_fx(|fx| {
-                page.step(&ScreenEvent::Tick(tick), &context(last as u32), fx);
-            });
-        }
-        assert!(page.pending_recent.is_none(), "the write landed");
-        assert!(!page.state.busy);
-        assert!(
-            crate::route::show_recently_added(),
-            "the file says on and the process copy follows"
-        );
-        let row = page
-            .table
-            .sections
-            .iter()
-            .flat_map(|s| s.rows.iter())
-            .find(|r| r.label == crate::i18n::msg::settings_library_recently_added())
-            .expect("the switch is in the table");
-        assert_eq!(row.toggle, Some(true));
-        crate::route::restore_show_recently_added(false);
-    }
-
-    /// **The Colecciones switch follows the Recently Added one** (#545): its face reads the
+    /// **The Colecciones switch flips in place** (#545): its face reads the
     /// process copy, its press arms a durable write, and the landing publishes the file's own
     /// answer into the copy `LibView::tabs` reads while the bar builds its row.
     #[test]
@@ -2647,11 +2591,6 @@ mod tests {
                             "row {i} does not say it opens its own value"
                         );
                     }
-                    Action::ToggleRecentlyAdded => assert_eq!(
-                        row.label,
-                        crate::i18n::msg::settings_library_recently_added(),
-                        "row {i} is not the switch its action toggles"
-                    ),
                     Action::ToggleCollections => assert_eq!(
                         row.label,
                         crate::i18n::msg::settings_library_collections(),
@@ -2668,13 +2607,13 @@ mod tests {
     }
 
     /// The two presses the owner would have felt: OK (or RIGHT) on *Subtitle size* must open the
-    /// subtitle-size picker and touch no switch, and OK on *Show recently added* must arm that
+    /// subtitle-size picker and touch no switch, and OK on *Show collections* must arm that
     /// switch's own write instead of opening a picker.
     #[test]
     fn the_subtitle_rows_open_their_own_pickers_and_the_switches_flip_themselves() {
         let _serial = crate::testlock::serial();
         let _session = crate::server::session::TempSession::new("prefs-row-action-press");
-        crate::route::restore_show_recently_added(false);
+        crate::route::restore_collections(true);
         let mut page = RootPage::new(EntryId(0));
         on_section(&mut page, Group::Subtitles);
         let size = row_of(&page, crate::i18n::msg::settings_playback_subtitle_size());
@@ -2685,15 +2624,15 @@ mod tests {
             "OK on the subtitle-size row opens the subtitle-size picker"
         );
         assert!(
-            page.pending_recent.is_none(),
+            page.pending_collections.is_none(),
             "…and moves no switch"
         );
         with_fx(|fx| page.close_picker(fx));
 
         on_section(&mut page, Group::Home);
-        let recent = row_of(&page, crate::i18n::msg::settings_library_recently_added());
-        with_fx(|fx| page.activate(recent as usize, fx));
-        assert!(page.pending_recent.is_some(), "OK on the switch arms the switch's write");
+        let switch = row_of(&page, crate::i18n::msg::settings_library_collections());
+        with_fx(|fx| page.activate(switch as usize, fx));
+        assert!(page.pending_collections.is_some(), "OK on the switch arms the switch's write");
         assert_eq!(page.state.picker, None, "…and opens no picker");
         // Let the storage worker land its write before the next test takes the session, as the
         // switch's own test does.
@@ -2702,15 +2641,15 @@ mod tests {
             dt_us: 16_000,
         };
         for _ in 0..1000 {
-            if page.pending_recent.is_none() {
+            if page.pending_collections.is_none() {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(2));
             with_fx(|fx| {
-                page.step(&ScreenEvent::Tick(tick), &context(recent as u32), fx);
+                page.step(&ScreenEvent::Tick(tick), &context(switch as u32), fx);
             });
         }
-        crate::route::restore_show_recently_added(false);
+        crate::route::restore_collections(true);
     }
 
     /// **The rail's five sections, in the mockup's order, one section on the page at a time.**
@@ -2734,7 +2673,7 @@ mod tests {
         let counts = [
             (Group::Account, 2usize, "profile and server, disconnect"),
             (Group::Appearance, 0, "drawn by its own panel"),
-            (Group::Home, 2, "the Home screen's own switches"),
+            (Group::Home, 1, "the Home screen's own switch"),
             (Group::Playback, 0, "at least five knobs"),
             (Group::Subtitles, 3, "the three subtitle rows"),
         ];
@@ -3158,8 +3097,15 @@ mod tests {
         assert_eq!(&seen[..], &["text", "text", "text", "labels", "labels", "labels", "blur", "trailer", "clock"]);
         let moved = |i, dir| page.appearance_step(i, dir);
         assert!(matches!(moved(0, Dir::Right), Step::Move(FocusKey { elem, .. }) if elem == app_elem(1)));
-        assert!(matches!(moved(0, Dir::Down), Step::Move(FocusKey { elem, .. }) if elem == app_elem(3)));
-        assert!(matches!(moved(3, Dir::Down), Step::Move(FocusKey { elem, .. }) if elem == app_elem(6)));
+        // Down and Up walk the settings, whatever value the cursor was on.
+        for (from, to) in [(2, 3), (5, 6), (6, 7), (7, 8)] {
+            let seat = RootPage::app_seat(&RootPage::app_row(to));
+            assert!(RootPage::app_row(to).contains(&seat));
+            assert!(matches!(moved(from, Dir::Down), Step::Move(k) if k.elem == app_elem(seat)), "{from}");
+            let back = RootPage::app_seat(&RootPage::app_row(from));
+            assert!(matches!(moved(to, Dir::Up), Step::Move(k) if k.elem == app_elem(back)), "{to}");
+        }
+        assert!(matches!(moved(2, Dir::Right), Step::Edge), "a setting's last value is an edge");
         assert!(matches!(moved(8, Dir::Down), Step::Edge));
         assert!(matches!(moved(2, Dir::Up), Step::Edge));
     }
